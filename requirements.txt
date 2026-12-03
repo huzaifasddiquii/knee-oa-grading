@@ -1,6 +1,5 @@
 streamlit>=1.50
 numpy
-pandas
 opencv-python-headless>=4.8
 # Linux (Streamlit Community Cloud): lighter CPU-only TensorFlow
 tensorflow-cpu>=2.16,<2.21 ; sys_platform == "linux"

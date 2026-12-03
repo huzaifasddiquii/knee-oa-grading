@@ -4,14 +4,13 @@ Upload a knee X-ray -> predicted Kellgren-Lawrence (KL) grade, confidence score 
 Run locally with:  streamlit run app.py
 """
 import base64
-import io
-import time
+import html
 import json
 import os
+import time
 
 import cv2
 import numpy as np
-import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 import tensorflow as tf
@@ -64,15 +63,26 @@ def load_model():
         "scaling": model.get_layer("scaling") if "scaling" in [l.name for l in model.layers] else None,
         "gap": model.get_layer("gap"), "dropout": model.get_layer("dropout"), "head": model.get_layer("kl_grade"),
     }
+    ood_path = os.path.join(MODEL_DIR, "ood_stats.npz")
+    if os.path.exists(ood_path):
+        st_ = np.load(ood_path)
+        layer = str(st_["layer"])
+        bb = parts["backbone"]
+        if layer in [l.name for l in bb.layers]:
+            parts["ood"] = {"model": keras.Model(bb.input, bb.get_layer(layer).output),
+                            "mean": st_["mean"], "precision": st_["precision"],
+                            "warn": float(st_["warn"]), "reject": float(st_["reject"])}
     return model, parts, info
 
 
 # ---------------------------------------------------------------- pre-processing (same as training)
 def preprocess(file_bytes, info):
     arr = np.frombuffer(file_bytes, np.uint8)
-    gray = cv2.imdecode(arr, cv2.IMREAD_GRAYSCALE)
+    gray = cv2.imdecode(arr, cv2.IMREAD_GRAYSCALE) if arr.size else None
     if gray is None:
-        raise ValueError("This file could not be read as an image.")
+        raise ValueError("This file could not be read as an image. It may be empty or damaged; please try another JPG or PNG.")
+    if min(gray.shape[:2]) < 64:
+        raise ValueError(f"This image is too small ({gray.shape[1]}×{gray.shape[0]} px). Please upload an X-ray of at least 64×64 px.")
     size = info["img_size"]
     gray = cv2.resize(gray, (size, size), interpolation=cv2.INTER_AREA)
     clahe = cv2.createCLAHE(clipLimit=info["clahe"]["clip_limit"], tileGridSize=tuple(info["clahe"]["tile_grid"]))
@@ -95,6 +105,42 @@ def predict_with_cam(parts, img_rgb, size):
     cam = tf.nn.relu(tf.reduce_sum(fmap[0] * weights[0], axis=-1)).numpy()
     cam = cv2.resize(cam / (cam.max() + 1e-8), (size, size))
     return probs.numpy()[0], cam
+
+
+# ---------------------------------------------------------------- is this really a knee X-ray?
+def _trim_borders(gray, tol=6):
+    """Remove flat borders (black/white frames, screenshot margins) around the image."""
+    m = gray.astype(np.float32)
+    r, c = np.where(m.std(1) > tol)[0], np.where(m.std(0) > tol)[0]
+    if len(r) < 20 or len(c) < 20:
+        return gray
+    return gray[r[0]:r[-1] + 1, c[0]:c[-1] + 1]
+
+
+def check_knee_xray(file_bytes, parts, info):
+    """Runs before grading. Returns (status, reason, score) with status "ok", "warn" or "reject".
+    1) colour: X-rays are black and white, so a strongly coloured picture is rejected.
+    2) similarity: Mahalanobis distance of the image's DenseNet features (pool4 block) from the
+       distribution of real knee X-rays in the training set. Far away = not a knee X-ray."""
+    colour = cv2.imdecode(np.frombuffer(file_bytes, np.uint8), cv2.IMREAD_COLOR)
+    sat = float(cv2.cvtColor(colour, cv2.COLOR_BGR2HSV)[:, :, 1].mean() / 255) if colour is not None else 0.0
+    if sat > 0.30:
+        return "reject", "it is a <b>colour picture</b>, while X-rays are black and white", None
+    ood = parts.get("ood")
+    if ood is None:
+        return "ok", "", None
+    gray = cv2.imdecode(np.frombuffer(file_bytes, np.uint8), cv2.IMREAD_GRAYSCALE)
+    gray = cv2.resize(_trim_borders(gray), (info["img_size"],) * 2, interpolation=cv2.INTER_AREA)
+    gray = cv2.createCLAHE(2.0, (8, 8)).apply(cv2.equalizeHist(gray))
+    x = tf.convert_to_tensor(np.stack([gray] * 3, axis=-1).astype("float32")[None])
+    h = parts["scaling"](x) if parts["scaling"] is not None else x
+    f = tf.reduce_mean(ood["model"](h, training=False), axis=(1, 2)).numpy()[0] - ood["mean"]
+    score = float(np.sqrt(f @ ood["precision"] @ f))
+    if score > ood["reject"]:
+        return "reject", "its patterns are very different from the <b>knee X-rays the model was trained on</b>", score
+    if score > ood["warn"]:
+        return "warn", "", score
+    return "ok", "", score
 
 
 def overlay(gray, cam, alpha=0.4):
@@ -234,6 +280,16 @@ div[data-testid="stFileUploader"] section { border-radius: 14px; border: 2px das
 }
 @media (max-width: 900px) { .stats, .versus { grid-template-columns: 1fr; } .farrow { transform: rotate(90deg); flex-basis: 100%; } }
 
+/* ---------- not-a-knee card ---------- */
+@keyframes shake { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); }
+                   60% { transform: rotate(-6deg); } 80% { transform: rotate(4deg); } }
+.reject { background: #fff; border: 1px solid #f3c7c7; border-left: 6px solid #d32f2f; border-radius: 16px;
+          padding: 22px 24px; box-shadow: 0 6px 20px rgba(180,35,35,.08); animation: fadeUp .5s ease both; }
+.reject .rj-ic { font-size: 2.2rem; display: inline-block; animation: shake .8s ease .3s 1; }
+.reject h3 { color: #b42323; margin: 6px 0 8px 0; padding: 0; font-weight: 800; }
+.reject p { color: #333; margin: 0 0 12px 0; }
+.rj-tips { background: #fdf3f3; border-radius: 10px; padding: 10px 14px; color: #444; font-size: .92rem; }
+
 /* ---------- animations ---------- */
 @keyframes fadeUp   { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes gradient { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
@@ -347,7 +403,7 @@ st.markdown(f"""
      tells you how confident it is, and highlights <b>where it looked</b> with a Grad-CAM heatmap.</p>
   <div class='chips'>
     <span class='chip'>🧠 <b>{info['model_name']}</b> transfer learning</span>
-    <span class='chip'>🩻 Trained on <b>8,260</b> X-rays</span>
+    <span class='chip'>🩻 <b>8,260</b> X-ray dataset (5,778 for training)</span>
     <span class='chip'>🎯 QWK <b>0.842</b></span>
     <span class='chip'>✨ CLAHE enhancement</span>
     <span class='chip'>🔥 Explainable AI</span>
@@ -380,27 +436,58 @@ with right:
     </div>""", unsafe_allow_html=True)
 
 if uploaded is not None:
-    file_bytes, source = uploaded.getvalue(), uploaded.name
+    file_bytes, source = uploaded.getvalue(), html.escape(uploaded.name)
 elif ss.sample is not None:
     path = os.path.join(SAMPLE_DIR, SAMPLES[ss.sample])
     file_bytes, source = open(path, "rb").read(), f"Sample X-ray (true grade: KL {ss.sample})"
 else:
     file_bytes = None
 
-if file_bytes is None:
-    st.write("")
-    st.info("👆 Upload an X-ray or pick a sample to see the prediction.")
-else:
+rejected = False
+if file_bytes is not None:
     try:
         gray, rgb = preprocess(file_bytes, info)
     except ValueError as e:
-        st.error(str(e)); st.stop()
+        st.error(f"⚠️ {e}")
+        file_bytes, rejected = None, True
+if file_bytes is not None:
+    key = hash(file_bytes)
+    if ss.get("check_key") != key:
+        ss.check_key, ss.check_out = key, check_knee_xray(file_bytes, parts, info)
+    check, why_not, ood_score = ss.check_out
+    is_knee = check != "reject"
+    if not is_knee and ss.get("force_key") != key:
+        rejected = True
+        thumb = cv2.imdecode(np.frombuffer(file_bytes, np.uint8), cv2.IMREAD_COLOR)
+        thumb = cv2.cvtColor(thumb, cv2.COLOR_BGR2RGB)
+        a, b = st.columns([1, 2.6], gap="large")
+        a.image(thumb, caption="Your upload", width="stretch")
+        b.markdown(f"""<div class='reject'><div class='rj-ic'>🚫</div>
+          <h3>This doesn't look like a knee X-ray</h3>
+          <p>The model was not run because {why_not}.
+          Grading an unrelated picture would give a <b>meaningless KL grade</b>.</p>
+          <div class='rj-tips'><b>Please upload:</b> a front-view (AP/PA) X-ray of a single knee,
+          as a PNG or JPG, ideally cropped around the joint. Or try one of the sample buttons above.</div>
+          </div>""", unsafe_allow_html=True)
+        if ood_score is not None:
+            b.markdown(f"<div class='muted' style='margin-top:6px'>Knee X-ray similarity check: distance "
+                       f"<b>{ood_score:.1f}</b> (knee X-rays usually score below "
+                       f"<b>{parts['ood']['warn']:.0f}</b>; above <b>{parts['ood']['reject']:.0f}</b> is rejected)</div>", unsafe_allow_html=True)
+        def _force(k=key):
+            ss.force_key = k
+        b.button("It is a knee X-ray, analyse anyway", on_click=_force)
+        st.toast("Not a knee X-ray, grading skipped", icon="🚫")
+
+if file_bytes is None and not rejected:
+    st.write("")
+    st.info("👆 Upload an X-ray or pick a sample to see the prediction.")
+elif file_bytes is not None and not rejected:
     original = cv2.resize(cv2.imdecode(np.frombuffer(file_bytes, np.uint8), cv2.IMREAD_GRAYSCALE),
                           (info["img_size"],) * 2, interpolation=cv2.INTER_AREA)
 
-    key = hash(file_bytes)
     if ss.get("last_key") != key:              # animate the pipeline only for a new image
         with st.status("Analysing the X-ray...", expanded=True) as status:
+            st.write("🔍 Verified: this looks like a knee X-ray" if is_knee else "⚠️ Similarity check failed, analysing anyway on request")
             st.write("✨ Enhancing contrast with CLAHE...")
             time.sleep(0.4)
             st.write(f"🧠 Running {info['model_name']}...")
@@ -415,6 +502,7 @@ else:
     order = np.argsort(probs)[::-1]
     grade, conf = str(int(order[0])), float(probs[order[0]])
     colour = GRADE_COLOURS[grade]
+    tenths = int(round(1000 * conf))             # confidence in tenths of a percent, e.g. 945 -> 94.5%
     headline = "Normal knee (no osteoarthritis)" if grade == "0" else f"{CLASSES[grade]} osteoarthritis"
     level, lv_bg, lv_fg = (("High confidence", "#e7f6ea", "#1d7a2e") if conf >= 0.75 else
                            ("Medium confidence", "#fff4e0", "#9a5b00") if conf >= 0.5 else
@@ -430,12 +518,15 @@ else:
         <div class='badge' style='background:{colour};color:{text_on(colour)};--pc:{colour}88'><div class='l'>KL</div><div class='n'>{grade}</div></div>
         <div class='res-text'><div class='k'>Predicted grade · {source}</div>
           <h2 style='color:{colour}'>{headline}</h2><p>{info['descriptions'][grade]}</p></div>
-        <div class='conf'><div class='muted'>Confidence</div><div class='v'><span class='count' style='--target:{int(100*conf)}'></span>.{int(round(1000*conf))%10}%</div>
+        <div class='conf'><div class='muted'>Confidence</div><div class='v' title='{tenths / 10:.1f}%' aria-label='{tenths / 10:.1f}%'><span class='count' style='--target:{tenths // 10}'></span>.{tenths % 10}%</div>
           <span class='c' style='background:{lv_bg};color:{lv_fg}'>{level}</span></div>
       </div>
       <div class='scale'>{scale}</div>
     </div>""", unsafe_allow_html=True)
 
+    if check == "warn":
+        st.warning("This X-ray looks somewhat different from the knee X-rays the model was trained on "
+                   "(different view, crop, zoom or image quality), so treat this grade with extra caution.")
     second = str(int(order[1]))
     if conf < 0.5 or probs[order[1]] > 0.3:
         st.warning(f"The model is between **KL {grade} ({CLASSES[grade]})** and **KL {second} ({CLASSES[second]})** "

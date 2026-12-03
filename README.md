@@ -58,7 +58,7 @@ This project builds an end-to-end pipeline that:
 </tr>
 </table>
 
-**Highlights:** ✨ animated UI (count-up confidence, pulsing grade badge, live analysis steps, toast) · 🩻 knee-themed animated background · 🎯 sample X-rays for instant demo · ⬇️ downloadable heatmap · 🧭 sidebar with model metrics and KL scale
+**Highlights:** ✨ animated UI (count-up confidence, pulsing grade badge, live analysis steps, toast) · 🩻 knee-themed animated background · 🎯 sample X-rays for instant demo · ⬇️ downloadable heatmap · 🧭 sidebar with model metrics and KL scale · 🛡️ **input check** that rejects photos, cartoons and other non-knee images before grading
 
 ---
 
@@ -272,7 +272,8 @@ knee-oa-grading/
 ├── requirements.txt
 ├── model/
 │   ├── knee_oa_weights_fp16.npz   # trained DenseNet121 weights (fp16, ~13 MB)
-│   └── model_info.json            # architecture, image size, class names
+│   ├── model_info.json            # architecture, image size, class names
+│   └── ood_stats.npz              # reference statistics for the "is this a knee X-ray?" check
 ├── samples/                    # 5 sample X-rays (KL 0–4) for the "Try a sample" buttons
 ├── assets/                     # README figures
 └── .streamlit/config.toml
