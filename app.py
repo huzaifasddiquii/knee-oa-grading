@@ -3,6 +3,9 @@ Knee Osteoarthritis Detection - Streamlit web application
 Upload a knee X-ray -> predicted Kellgren-Lawrence (KL) grade, confidence score and Grad-CAM heatmap.
 Run locally with:  streamlit run app.py
 """
+import base64
+import io
+import time
 import json
 import os
 
@@ -10,6 +13,7 @@ import cv2
 import numpy as np
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
@@ -18,7 +22,9 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(APP_DIR, "model")
 GRADE_COLOURS = {"0": "#2e7d32", "1": "#9e9d24", "2": "#f9a825", "3": "#ef6c00", "4": "#c62828"}
 
-st.set_page_config(page_title="Knee OA Grading", page_icon="🦴", layout="wide")
+st.set_page_config(page_title="Knee OA Grading · AI X-ray Analysis", page_icon="🦴", layout="wide",
+                   initial_sidebar_state="expanded")
+SAMPLE_DIR = os.path.join(APP_DIR, "samples")
 
 
 # ---------------------------------------------------------------- model loading
@@ -96,62 +102,343 @@ def overlay(gray, cam, alpha=0.4):
     return np.uint8((1 - alpha) * np.stack([gray] * 3, axis=-1) + alpha * heat)
 
 
-# ---------------------------------------------------------------- page
-st.title("🦴 Knee Osteoarthritis Grading from X-ray")
-st.write("Upload a knee X-ray to get the predicted **Kellgren–Lawrence (KL) grade**, a **confidence score** "
-         "and a **Grad-CAM heatmap** showing which part of the joint influenced the prediction.")
+# ---------------------------------------------------------------- styling
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+html, body, [class*="css"], .stMarkdown, .stButton button { font-family: 'Inter', sans-serif; }
+#MainMenu, footer, [data-testid="stToolbar"] { visibility: hidden; }
+.block-container { padding-top: 3.2rem; padding-bottom: 2rem; max-width: 1250px; }
+
+.hero { background: linear-gradient(120deg, #0e3d7e 0%, #1b64be 55%, #338ced 100%);
+        border-radius: 20px; padding: 30px 36px; color: #fff; margin-bottom: 22px;
+        box-shadow: 0 10px 30px rgba(14,61,126,.25); }
+.hero h1 { color: #fff; font-size: 2.3rem; font-weight: 800; margin: 0 0 6px 0; padding: 0; }
+.hero p  { color: #dbe9fb; font-size: 1.05rem; margin: 0 0 18px 0; max-width: 760px; }
+.chips { display: flex; gap: 10px; flex-wrap: wrap; }
+.chip  { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.28);
+         padding: 6px 14px; border-radius: 999px; font-size: .88rem; color: #fff; }
+.chip b { color: #fff; }
+
+.card { background: #fff; border: 1px solid #e6e9ef; border-radius: 16px; padding: 20px 22px;
+        box-shadow: 0 2px 10px rgba(16,24,40,.04); height: 100%; }
+.card h4 { margin: 0 0 12px 0; font-size: 1.05rem; color: #191919; }
+.step { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
+.step .num { flex: 0 0 30px; height: 30px; border-radius: 50%; background: #e8f1fd; color: #1b64be;
+             font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.step .t { font-weight: 600; color: #191919; }
+.step .d { color: #666; font-size: .9rem; }
+.muted { color: #666; font-size: .9rem; }
+
+.result { border-radius: 18px; padding: 24px 26px; border: 1px solid #e6e9ef; background: #fff;
+          box-shadow: 0 6px 20px rgba(16,24,40,.06); margin: 8px 0 18px 0; }
+.res-row { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+.badge { width: 86px; height: 86px; border-radius: 22px; display: flex; flex-direction: column;
+         align-items: center; justify-content: center; font-weight: 800; flex: 0 0 86px; }
+.badge .n { font-size: 2.4rem; line-height: 1; }
+.badge .l { font-size: .72rem; letter-spacing: .08em; opacity: .9; }
+.res-text { flex: 1 1 380px; }
+.res-text .k { font-size: .8rem; letter-spacing: .1em; color: #666; font-weight: 600; text-transform: uppercase; }
+.res-text h2 { margin: 2px 0 4px 0; padding: 0; font-size: 1.75rem; font-weight: 800; }
+.res-text p { margin: 0; color: #444; }
+.conf { text-align: right; flex: 0 0 170px; }
+.conf .v { font-size: 2.3rem; font-weight: 800; color: #191919; line-height: 1.1; }
+.conf .c { display: inline-block; margin-top: 6px; padding: 3px 12px; border-radius: 999px;
+           font-size: .8rem; font-weight: 600; }
+
+.scale { display: flex; gap: 6px; margin-top: 20px; }
+.seg { flex: 1; text-align: center; }
+.seg .bar { height: 10px; border-radius: 6px; opacity: .25; }
+.seg.on .bar { opacity: 1; height: 14px; margin-top: -2px; box-shadow: 0 0 0 3px #fff, 0 0 0 5px currentColor; }
+.seg .lab { font-size: .78rem; color: #888; margin-top: 6px; }
+.seg.on .lab { color: #191919; font-weight: 700; }
+
+.prow { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.prow .name { flex: 0 0 150px; font-size: .92rem; color: #333; }
+.prow .track { flex: 1; height: 14px; background: #f1f3f6; border-radius: 8px; overflow: hidden; }
+.prow .fill { height: 100%; border-radius: 8px; }
+.prow .val { flex: 0 0 60px; text-align: right; font-weight: 600; font-size: .92rem; color: #191919; }
+.prow.top .name { font-weight: 700; color: #191919; }
+
+.side-title { font-weight: 800; font-size: 1.15rem; margin-bottom: 2px; }
+.mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 4px 0; }
+.mbox { background: #fff; border: 1px solid #e6e9ef; border-radius: 12px; padding: 10px 12px; }
+.mbox .v { font-weight: 800; font-size: 1.15rem; color: #191919; }
+.mbox .k { font-size: .75rem; color: #666; }
+.kl { display: flex; gap: 10px; margin: 8px 0; font-size: .88rem; color: #333; }
+.dot { flex: 0 0 12px; height: 12px; border-radius: 50%; margin-top: 4px; }
+.foot { text-align: center; color: #888; font-size: .85rem; margin-top: 26px; }
+div[data-testid="stFileUploader"] section { border-radius: 14px; border: 2px dashed #b6d5f8; background: #f7fbff; }
+.stTabs [data-baseweb="tab"] { font-weight: 600; }
+/* ---------- animations ---------- */
+@keyframes fadeUp   { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes gradient { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+@keyframes floaty   { 0%,100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-6px) rotate(8deg); } }
+@keyframes pop      { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes grow     { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes pulse    { 0% { box-shadow: 0 0 0 0 var(--pc); } 70% { box-shadow: 0 0 0 12px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@keyframes shine    { from { left: -60%; } to { left: 130%; } }
+@keyframes blob     { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-30px,20px) scale(1.15); } }
+@property --num { syntax: '<integer>'; initial-value: 0; inherits: false; }
+@keyframes count    { to { --num: var(--target); } }
+
+.hero { position: relative; overflow: hidden; background-size: 220% 220%;
+        background-image: linear-gradient(120deg, #0e3d7e, #1b64be, #338ced, #1757ac);
+        animation: gradient 12s ease infinite, fadeUp .7s ease both; }
+.hero::before, .hero::after { content: ""; position: absolute; border-radius: 50%; filter: blur(2px);
+        background: rgba(255,255,255,.08); animation: blob 9s ease-in-out infinite; }
+.hero::before { width: 260px; height: 260px; right: -60px; top: -80px; }
+.hero::after  { width: 160px; height: 160px; right: 220px; bottom: -90px; animation-delay: -4s; }
+.hero .bone { display: inline-block; animation: floaty 3.5s ease-in-out infinite; }
+.hero .shine { position: absolute; top: 0; width: 40%; height: 100%; pointer-events: none;
+        background: linear-gradient(100deg, transparent, rgba(255,255,255,.18), transparent);
+        animation: shine 3.2s ease-in-out .6s 1 both; }
+.chip { transition: all .25s ease; animation: fadeUp .6s ease both; }
+.chip:nth-child(1){animation-delay:.15s} .chip:nth-child(2){animation-delay:.25s} .chip:nth-child(3){animation-delay:.35s}
+.chip:nth-child(4){animation-delay:.45s} .chip:nth-child(5){animation-delay:.55s}
+.chip:hover { background: rgba(255,255,255,.28); transform: translateY(-2px); }
+
+.card { transition: transform .25s ease, box-shadow .25s ease; animation: fadeUp .7s ease .2s both; }
+.card:hover { transform: translateY(-4px); box-shadow: 0 12px 28px rgba(16,24,40,.10); }
+.step { animation: fadeUp .6s ease both; }
+.step:nth-of-type(1){animation-delay:.35s} .step:nth-of-type(2){animation-delay:.5s} .step:nth-of-type(3){animation-delay:.65s}
+
+.result { animation: fadeUp .6s ease both; }
+.badge  { animation: pop .7s cubic-bezier(.2,.9,.3,1.3) .15s both, pulse 2.2s ease-out .9s 2; }
+.res-text h2 { animation: fadeUp .6s ease .25s both; }
+.count { animation: count 1.3s cubic-bezier(.2,.8,.2,1) .2s forwards; counter-reset: n var(--num); }
+.count::before { content: counter(n); }
+.seg .bar { transition: all .3s ease; }
+.seg:hover .bar { opacity: .7; }
+.seg.on .bar { animation: pulse 2s ease-out 1s infinite; } .seg.on .bar { box-shadow: 0 0 0 3px #fff, 0 0 0 5px currentColor; }
+.prow .fill { transform-origin: left; animation: grow 1.1s cubic-bezier(.2,.8,.2,1) both; }
+.prow:nth-child(2) .fill{animation-delay:.08s} .prow:nth-child(3) .fill{animation-delay:.16s}
+.prow:nth-child(4) .fill{animation-delay:.24s} .prow:nth-child(5) .fill{animation-delay:.32s}
+.prow { transition: background .2s; border-radius: 8px; padding: 2px 6px; }
+.prow:hover { background: #f6f8fb; }
+.mbox { transition: transform .2s ease, border-color .2s ease; }
+.mbox:hover { transform: translateY(-2px); border-color: #84b9f3; }
+.stButton button { transition: all .2s ease !important; border-radius: 10px !important; }
+.stButton button:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(27,100,190,.18); }
+div[data-testid="stFileUploader"] section { transition: all .25s ease; }
+div[data-testid="stFileUploader"] section:hover { border-color: #338ced; background: #eef6ff; box-shadow: 0 0 0 4px rgba(51,140,237,.12); }
+[data-testid="stImage"] img { border-radius: 14px; transition: transform .3s ease; animation: fadeUp .6s ease both; }
+[data-testid="stImage"] img:hover { transform: scale(1.02); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+""", unsafe_allow_html=True)
 
 model, parts, info = load_model()
+CLASSES = info["classes"]
+SAMPLES = {"0": "kl0_normal.png", "1": "kl1_doubtful.png", "2": "kl2_minimal.png",
+           "3": "kl3_moderate.png", "4": "kl4_severe.png"}
+ss = st.session_state
+ss.setdefault("sample", None)
+ss.setdefault("up_key", 0)
 
+
+def text_on(colour):
+    return "#191919" if colour in ("#f9a825", "#9e9d24") else "#ffffff"
+
+
+def pick_sample(g):
+    ss.sample = g
+    ss.up_key += 1            # clears any uploaded file
+
+
+def to_png(img):
+    ok, buf = cv2.imencode(".png", img[:, :, ::-1] if img.ndim == 3 else img)
+    return buf.tobytes()
+
+
+# ---------------------------------------------------------------- sidebar
 with st.sidebar:
-    st.header("About the model")
-    st.write(f"**Model:** {info['model_name']} (transfer learning)")
-    st.write("**Trained on:** 8,260 knee X-rays (Osteoarthritis Initiative)")
-    st.write("**Pre-processing:** resize 224 × 224 + CLAHE")
-    st.subheader("KL grades")
-    for g, name in info["classes"].items():
-        st.markdown(f"**{g} – {name}:** {info['descriptions'][g]}")
+    st.markdown("<div class='side-title'>🦴 Knee OA Grader</div>"
+                "<div class='muted'>AI-assisted Kellgren–Lawrence grading</div>", unsafe_allow_html=True)
+    st.markdown("##### Model performance (test set)")
+    st.markdown(f"""<div class='mgrid'>
+      <div class='mbox'><div class='v'>0.842</div><div class='k'>QWK (main metric)</div></div>
+      <div class='mbox'><div class='v'>68.2%</div><div class='k'>Accuracy</div></div>
+      <div class='mbox'><div class='v'>0.700</div><div class='k'>Macro F1</div></div>
+      <div class='mbox'><div class='v'>87%</div><div class='k'>Errors only ±1 grade</div></div>
+    </div><div class='muted'>{info['model_name']} · 1,656 unseen X-rays</div>""", unsafe_allow_html=True)
+    st.markdown("##### KL grading scale")
+    st.markdown("".join(
+        f"<div class='kl'><span class='dot' style='background:{GRADE_COLOURS[g]}'></span>"
+        f"<span><b>{g} · {n}</b><br><span class='muted'>{info['descriptions'][g]}</span></span></div>"
+        for g, n in CLASSES.items()), unsafe_allow_html=True)
+    st.divider()
+    st.markdown("<div class='muted'>Built with TensorFlow · OpenCV · Streamlit<br>"
+                "<a href='https://github.com/huzaifasddiquii/knee-oa-grading' target='_blank'>View source on GitHub ↗</a></div>",
+                unsafe_allow_html=True)
 
-uploaded = st.file_uploader("Upload a knee X-ray (JPG or PNG)", type=["jpg", "jpeg", "png"])
+# ---------------------------------------------------------------- hero
+st.markdown(f"""
+<div class='hero'>
+  <div class='shine'></div>
+  <h1><span class='bone'>🦴</span> Knee Osteoarthritis Grading</h1>
+  <p>Upload a knee X-ray and a deep-learning model predicts its <b>Kellgren–Lawrence grade (0–4)</b>,
+     tells you how confident it is, and highlights <b>where it looked</b> with a Grad-CAM heatmap.</p>
+  <div class='chips'>
+    <span class='chip'>🧠 <b>{info['model_name']}</b> transfer learning</span>
+    <span class='chip'>🩻 Trained on <b>8,260</b> X-rays</span>
+    <span class='chip'>🎯 QWK <b>0.842</b></span>
+    <span class='chip'>✨ CLAHE enhancement</span>
+    <span class='chip'>🔥 Explainable AI</span>
+  </div>
+</div>""", unsafe_allow_html=True)
 
-if uploaded is None:
-    st.info("Upload a single-knee X-ray image to begin.")
+# ---------------------------------------------------------------- input
+left, right = st.columns([1.35, 1], gap="large")
+with left:
+    st.markdown("#### 📤 Upload a knee X-ray")
+    uploaded = st.file_uploader("JPG or PNG, single knee, front view", type=["jpg", "jpeg", "png"],
+                                key=f"up_{ss.up_key}")
+    if uploaded is not None:
+        ss.sample = None
+    st.markdown("<div class='muted' style='margin:6px 0 8px 0'>No X-ray handy? Try a sample from the test set (KL 0 = normal → KL 4 = severe):</div>",
+                unsafe_allow_html=True)
+    cols = st.columns(5)
+    for c, (g, n) in zip(cols, CLASSES.items()):
+        c.button(f"KL {g}", key=f"s{g}", help=f"Sample X-ray graded KL {g} ({n})", on_click=pick_sample, args=(g,), width="stretch",
+                 type="primary" if ss.sample == g else "secondary")
+with right:
+    st.markdown("""<div class='card'><h4>How it works</h4>
+      <div class='step'><div class='num'>1</div><div><div class='t'>Enhance</div>
+        <div class='d'>Grayscale, resize to 224×224 and CLAHE to sharpen bone edges and joint space.</div></div></div>
+      <div class='step'><div class='num'>2</div><div><div class='t'>Classify</div>
+        <div class='d'>A fine-tuned CNN outputs a probability for each KL grade 0–4.</div></div></div>
+      <div class='step' style='margin-bottom:0'><div class='num'>3</div><div><div class='t'>Explain</div>
+        <div class='d'>Grad-CAM shows which regions of the knee drove the decision.</div></div></div>
+    </div>""", unsafe_allow_html=True)
+
+if uploaded is not None:
+    file_bytes, source = uploaded.getvalue(), uploaded.name
+elif ss.sample is not None:
+    path = os.path.join(SAMPLE_DIR, SAMPLES[ss.sample])
+    file_bytes, source = open(path, "rb").read(), f"Sample X-ray (true grade: KL {ss.sample})"
+else:
+    file_bytes = None
+
+if file_bytes is None:
+    st.write("")
+    st.info("👆 Upload an X-ray or pick a sample to see the prediction.")
 else:
     try:
-        gray, rgb = preprocess(uploaded.getvalue(), info)
+        gray, rgb = preprocess(file_bytes, info)
     except ValueError as e:
         st.error(str(e)); st.stop()
+    original = cv2.resize(cv2.imdecode(np.frombuffer(file_bytes, np.uint8), cv2.IMREAD_GRAYSCALE),
+                          (info["img_size"],) * 2, interpolation=cv2.INTER_AREA)
 
-    with st.spinner("Analysing the X-ray..."):
-        probs, cam = predict_with_cam(parts, rgb, info["img_size"])
-    grade = str(int(np.argmax(probs)))
-    conf = float(probs.max())
-
+    key = hash(file_bytes)
+    if ss.get("last_key") != key:              # animate the pipeline only for a new image
+        with st.status("Analysing the X-ray...", expanded=True) as status:
+            st.write("✨ Enhancing contrast with CLAHE...")
+            time.sleep(0.4)
+            st.write(f"🧠 Running {info['model_name']}...")
+            probs, cam = predict_with_cam(parts, rgb, info["img_size"])
+            st.write("🔥 Computing the Grad-CAM heatmap...")
+            time.sleep(0.3)
+            status.update(label="Analysis complete", state="complete", expanded=False)
+        ss.last_key, ss.last_out = key, (probs, cam)
+        st.toast("Analysis complete", icon="✅")
+    else:
+        probs, cam = ss.last_out
+    order = np.argsort(probs)[::-1]
+    grade, conf = str(int(order[0])), float(probs[order[0]])
     colour = GRADE_COLOURS[grade]
-    headline = "Normal (no osteoarthritis)" if grade == "0" else f"{info['classes'][grade]} osteoarthritis"
-    st.markdown(
-        f"<div style='padding:16px;border-radius:10px;background:{colour}18;border-left:6px solid {colour}'>"
-        f"<h2 style='margin:0;color:{colour}'>KL Grade {grade}: {headline}</h2>"
-        f"<p style='margin:6px 0 0 0;font-size:17px'>{info['descriptions'][grade]}</p></div>",
-        unsafe_allow_html=True)
-    st.write("")
+    headline = "Normal knee (no osteoarthritis)" if grade == "0" else f"{CLASSES[grade]} osteoarthritis"
+    level, lv_bg, lv_fg = (("High confidence", "#e7f6ea", "#1d7a2e") if conf >= 0.75 else
+                           ("Medium confidence", "#fff4e0", "#9a5b00") if conf >= 0.5 else
+                           ("Low confidence", "#fdeaea", "#b42323"))
 
-    c1, c2, c3 = st.columns([1, 1, 1.2])
-    with c1:
-        st.subheader("X-ray (after CLAHE)")
-        st.image(gray, use_container_width=True, clamp=True)
-    with c2:
-        st.subheader("Grad-CAM heatmap")
-        st.image(overlay(gray, cam), use_container_width=True)
-        st.caption("Red = regions that influenced the prediction most, blue = least.")
-    with c3:
-        st.subheader("Confidence")
-        st.metric("Confidence of predicted grade", f"{100 * conf:.1f}%")
-        chart = pd.DataFrame({"Probability (%)": 100 * probs},
-                             index=[f"KL {g} – {n}" for g, n in info["classes"].items()])
-        st.bar_chart(chart, horizontal=True)
-        if conf < 0.5:
-            st.warning("Low confidence: the X-ray may lie between two grades. A specialist review is recommended.")
+    scale = "".join(
+        f"<div class='seg{' on' if g == grade else ''}' style='color:{GRADE_COLOURS[g]};--pc:{GRADE_COLOURS[g]}88'>"
+        f"<div class='bar' style='background:{GRADE_COLOURS[g]}'></div><div class='lab'>KL {g} · {n}</div></div>"
+        for g, n in CLASSES.items())
+    st.markdown(f"""
+    <div class='result' style='border-top:6px solid {colour}'>
+      <div class='res-row'>
+        <div class='badge' style='background:{colour};color:{text_on(colour)};--pc:{colour}88'><div class='l'>KL</div><div class='n'>{grade}</div></div>
+        <div class='res-text'><div class='k'>Predicted grade · {source}</div>
+          <h2 style='color:{colour}'>{headline}</h2><p>{info['descriptions'][grade]}</p></div>
+        <div class='conf'><div class='muted'>Confidence</div><div class='v'><span class='count' style='--target:{int(100*conf)}'></span>.{int(round(1000*conf))%10}%</div>
+          <span class='c' style='background:{lv_bg};color:{lv_fg}'>{level}</span></div>
+      </div>
+      <div class='scale'>{scale}</div>
+    </div>""", unsafe_allow_html=True)
 
-st.divider()
-st.caption("⚠️ This tool is a research prototype for decision support only. It does not replace a diagnosis by a qualified doctor.")
+    second = str(int(order[1]))
+    if conf < 0.5 or probs[order[1]] > 0.3:
+        st.warning(f"The model is between **KL {grade} ({CLASSES[grade]})** and **KL {second} ({CLASSES[second]})** "
+                   f"({100*conf:.0f}% vs {100*probs[order[1]]:.0f}%). Borderline cases like this should be reviewed by a specialist.")
+    if ss.sample is not None and uploaded is None:
+        ok = ss.sample == grade
+        st.markdown(f"<div class='muted'>{'✅' if ok else '❌'} Ground truth for this sample is <b>KL {ss.sample}</b>"
+                    f"{' (correct)' if ok else ''}.</div>", unsafe_allow_html=True)
+
+    t1, t2, t3 = st.tabs(["🔥 Grad-CAM explanation", "📊 Grade probabilities", "🩻 Original vs enhanced"])
+    with t1:
+        a, b, c = st.columns([1, 1, 0.9], gap="large")
+        with c:
+            alpha = st.slider("Heatmap strength", 0.0, 0.8, 0.4, 0.05)
+            st.markdown("""<div class='card'><h4>How to read this</h4>
+              <div class='step'><div class='num' style='background:#fdeaea;color:#b42323'>●</div><div>
+                <div class='t'>Red / yellow</div><div class='d'>Regions that pushed the model most towards this grade.</div></div></div>
+              <div class='step' style='margin-bottom:0'><div class='num'>●</div><div>
+                <div class='t'>Blue</div><div class='d'>Regions that had little influence.</div></div></div>
+              <div class='muted' style='margin-top:12px'>A trustworthy prediction focuses on the
+                <b>joint space</b> and bone margins, where narrowing and osteophytes appear.</div></div>""",
+                        unsafe_allow_html=True)
+        heat = overlay(gray, cam, alpha)
+        a.image(gray, caption="Enhanced X-ray (model input)", width="stretch", clamp=True)
+        b.image(heat, caption="Grad-CAM heatmap", width="stretch")
+        c.download_button("⬇️ Download heatmap", to_png(heat), file_name=f"gradcam_KL{grade}.png",
+                          mime="image/png", width="stretch")
+    with t3:
+        def b64(img):
+            return base64.b64encode(cv2.imencode(".png", img)[1].tobytes()).decode()
+        st.markdown("<div class='muted' style='margin-bottom:8px'>Drag the handle to compare the original X-ray "
+                    "with the CLAHE-enhanced version the model sees.</div>", unsafe_allow_html=True)
+        components.html(f"""
+        <style>
+          .cmp {{ position:relative; width:440px; max-width:100%; aspect-ratio:1; border-radius:14px; overflow:hidden;
+                 user-select:none; cursor:ew-resize; box-shadow:0 6px 20px rgba(16,24,40,.12); font-family:sans-serif; }}
+          .cmp img {{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; }}
+          .cmp .top {{ clip-path: inset(0 50% 0 0); }}
+          .cmp .line {{ position:absolute; top:0; bottom:0; left:50%; width:3px; background:#fff; transform:translateX(-50%); }}
+          .cmp .knob {{ position:absolute; top:50%; left:50%; width:42px; height:42px; border-radius:50%; background:#fff;
+                 transform:translate(-50%,-50%); box-shadow:0 2px 10px rgba(0,0,0,.3); display:flex; align-items:center;
+                 justify-content:center; color:#1b64be; font-weight:700; font-size:16px; }}
+          .cmp .tag {{ position:absolute; top:12px; padding:4px 10px; border-radius:999px; background:rgba(0,0,0,.55);
+                 color:#fff; font-size:12px; }}
+        </style>
+        <div class="cmp" id="cmp">
+          <img src="data:image/png;base64,{b64(gray)}">
+          <img class="top" id="top" src="data:image/png;base64,{b64(original)}">
+          <div class="line" id="line"></div><div class="knob" id="knob">⇆</div>
+          <span class="tag" style="left:12px">Original</span><span class="tag" style="right:12px">CLAHE</span>
+        </div>
+        <script>
+          const c=document.getElementById('cmp'), t=document.getElementById('top'),
+                l=document.getElementById('line'), k=document.getElementById('knob');
+          let drag=false;
+          function set(x){{ const r=c.getBoundingClientRect(); let p=Math.min(Math.max((x-r.left)/r.width,0),1)*100;
+            t.style.clipPath=`inset(0 ${{100-p}}% 0 0)`; l.style.left=k.style.left=p+'%'; }}
+          c.addEventListener('pointerdown',e=>{{drag=true; set(e.clientX);}});
+          window.addEventListener('pointerup',()=>drag=false);
+          window.addEventListener('pointermove',e=>{{ if(drag) set(e.clientX); }});
+          // small intro animation so users notice it is draggable
+          let p=50, d=1, n=0; c.addEventListener('pointerdown',()=>clearInterval(iv)); const iv=setInterval(()=>{{ p+=d*1.2; if(p>68||p<32){{d*=-1;n++;}}
+            const r=c.getBoundingClientRect(); set(r.left+r.width*p/100); if(n>=3&&Math.abs(p-50)<1.3){{clearInterval(iv);}} }},16);
+        </script>""", height=470)
+    with t2:
+        rows = "".join(
+            f"<div class='prow{' top' if g == grade else ''}'><div class='name'>KL {g} · {n}</div>"
+            f"<div class='track'><div class='fill' style='width:{max(100*probs[int(g)],0.5):.1f}%;background:{GRADE_COLOURS[g]}'></div></div>"
+            f"<div class='val'>{100*probs[int(g)]:.1f}%</div></div>" for g, n in CLASSES.items())
+        st.markdown(f"<div class='card'>{rows}<div class='muted' style='margin-top:10px'>"
+                    "Probabilities from the softmax output; they add up to 100%.</div></div>", unsafe_allow_html=True)
+st.markdown("<div class='foot'>⚠️ Research prototype for decision support only. "
+            "It does not replace a diagnosis by a qualified doctor.</div>", unsafe_allow_html=True)

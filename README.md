@@ -227,7 +227,7 @@ python -m streamlit run app.py
 
 ### 🧪 Try it
 
-Upload any knee X-ray (PNG/JPG). For example, use an image from the `test/` folder of the Kaggle dataset. The app shows the **KL grade**, the **confidence** for every grade, the **CLAHE-enhanced X-ray** and the **Grad-CAM heatmap**.
+Upload any knee X-ray (PNG/JPG), or click one of the **KL 0–KL 4 sample buttons** to try a built-in example. The app shows the **KL grade**, the **confidence** for every grade, the **CLAHE-enhanced X-ray** and the **Grad-CAM heatmap**.
 
 ### 🛠️ Common problems
 
@@ -251,6 +251,7 @@ knee-oa-grading/
 ├── model/
 │   ├── knee_oa_weights_fp16.npz   # trained DenseNet121 weights (fp16, ~13 MB)
 │   └── model_info.json            # architecture, image size, class names
+├── samples/                    # 5 sample X-rays (KL 0–4) for the "Try a sample" buttons
 ├── assets/                     # README figures
 └── .streamlit/config.toml
 ```
