@@ -121,20 +121,124 @@ Real predictions from the deployed model on test images. Red marks the regions t
 
 ---
 
-## 🚀 Run locally
+## 🚀 How to run locally (step by step)
 
+Works on **macOS** (Intel & Apple Silicon M1/M2/M3) and **Windows 10/11**. No GPU needed.
+
+### ✅ Prerequisites (one time)
+
+| Tool | macOS | Windows |
+|---|---|---|
+| **Python 3.11** | [python.org/downloads](https://www.python.org/downloads/release/python-3119/) → *macOS 64-bit universal2 installer* | [python.org/downloads](https://www.python.org/downloads/release/python-3119/) → *Windows installer (64-bit)*. ⚠️ Tick **"Add python.exe to PATH"** on the first screen |
+| **Git** (optional) | Run `git --version` in Terminal; macOS offers to install it if missing | [git-scm.com/download/win](https://git-scm.com/download/win) (default options are fine) |
+
+> 💡 No Git? On this GitHub page click **Code → Download ZIP**, unzip it, and skip the `git clone` step.
+
+<details open>
+<summary><h3>🍎 macOS</h3></summary>
+
+**1. Open Terminal** (`Cmd + Space` → type *Terminal* → Enter)
+
+**2. Download the project**
 ```bash
+cd ~/Downloads
 git clone https://github.com/huzaifasddiquii/knee-oa-grading.git
 cd knee-oa-grading
-
-python3.11 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-
-python -m pip install -r requirements.txt
-python -m streamlit run app.py
 ```
 
-Open http://localhost:8501 and upload a knee X-ray (PNG/JPG).
+**3. Create a virtual environment with Python 3.11**
+```bash
+python3.11 -m venv .venv
+```
+
+**4. Activate it** (you will see `(.venv)` at the start of the line)
+```bash
+source .venv/bin/activate
+```
+> If you use Anaconda and also see `(base)`, run `conda deactivate` first, then activate `.venv` again.
+
+**5. Install the libraries** (first time only, takes 3–5 minutes)
+```bash
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+**6. Start the app**
+```bash
+python -m streamlit run app.py
+```
+The browser opens automatically at **http://localhost:8501**. If it doesn't, open that link yourself.
+
+**7. Stop the app:** press `Ctrl + C` in Terminal. Leave the environment with `deactivate`.
+
+**Next time** you only need:
+```bash
+cd ~/Downloads/knee-oa-grading
+source .venv/bin/activate
+python -m streamlit run app.py
+```
+</details>
+
+<details open>
+<summary><h3>🪟 Windows</h3></summary>
+
+**1. Open Command Prompt** (`Win` key → type *cmd* → Enter)
+
+**2. Download the project**
+```bat
+cd %USERPROFILE%\Downloads
+git clone https://github.com/huzaifasddiquii/knee-oa-grading.git
+cd knee-oa-grading
+```
+
+**3. Create a virtual environment with Python 3.11**
+```bat
+py -3.11 -m venv .venv
+```
+
+**4. Activate it** (you will see `(.venv)` at the start of the line)
+```bat
+.venv\Scripts\activate
+```
+> Using **PowerShell** instead of cmd? Run `.venv\Scripts\Activate.ps1`. If you get a *"running scripts is disabled"* error, run this once and try again:
+> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+
+**5. Install the libraries** (first time only, takes 3–5 minutes)
+```bat
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+**6. Start the app**
+```bat
+python -m streamlit run app.py
+```
+The browser opens at **http://localhost:8501**. If Windows Firewall asks, click **Allow**.
+
+**7. Stop the app:** press `Ctrl + C` in the window. Leave the environment with `deactivate`.
+
+**Next time** you only need:
+```bat
+cd %USERPROFILE%\Downloads\knee-oa-grading
+.venv\Scripts\activate
+python -m streamlit run app.py
+```
+</details>
+
+### 🧪 Try it
+
+Upload any knee X-ray (PNG/JPG). For example, use an image from the `test/` folder of the Kaggle dataset. The app shows the **KL grade**, the **confidence** for every grade, the **CLAHE-enhanced X-ray** and the **Grad-CAM heatmap**.
+
+### 🛠️ Common problems
+
+| Problem | Fix |
+|---|---|
+| `python3.11: command not found` / `py: No suitable Python runtime` | Python 3.11 is not installed. Install it from the link above (Windows: tick *Add to PATH*) and open a **new** terminal |
+| `streamlit: command not found` | Always run with `python -m streamlit run app.py` and make sure `(.venv)` is visible |
+| `No matching distribution found for tensorflow` | Your Python version is wrong (e.g. 3.13). Delete the `.venv` folder and recreate it with Python **3.11** |
+| `Model files not found` | Make sure `model/knee_oa_weights_fp16.npz` and `model/model_info.json` exist |
+| Port 8501 already in use | `python -m streamlit run app.py --server.port 8502` |
+| First prediction is slow | Normal: the model loads once (~10 s), after that each X-ray takes about 1 s |
 
 ---
 
