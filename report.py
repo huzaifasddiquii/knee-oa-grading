@@ -130,6 +130,9 @@ def build_report(knees, classes, descriptions, source, performance=None, check_n
             pdf.set_xy(48, 61); pdf.set_font("Helvetica", "B", 10.5)
             pdf.cell(0, 5.5, _ascii(f"Confidence: {100 * k['probs'][int(g)]:.1f}%  ({k['confidence_level']})"
                                      f"     Severity score: {k['severity']:.1f} / 4"))
+            if k.get("range_text"):
+                pdf.set_xy(48, 66.5); pdf.set_font("Helvetica", "", 9.5); pdf.set_text_color(27, 63, 115)
+                pdf.cell(0, 5, _ascii(k["range_text"] + " (give or take one grade)"))
 
             # images
             y = 78

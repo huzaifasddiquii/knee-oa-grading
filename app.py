@@ -194,6 +194,10 @@ div[data-testid="stFileUploader"] section { border-radius: 14px; border: 2px das
 .perf .prow .name { flex-basis: 108px; font-size: .85rem; } .perf .prow .val { flex-basis: 40px; } .perf .prow .track { min-width: 60px; }
 @media (max-width: 1100px) { .perf-grid { grid-template-columns: 1fr; } .stats.six { grid-template-columns: repeat(3, 1fr); } }
 
+/* ---------- grade range line ---------- */
+.range { margin-top: 14px; padding: 10px 14px; background: #f3f8ff; border-radius: 10px; color: #1b3f73; font-size: .95rem;
+         animation: fadeUp .6s ease .5s both; }
+
 /* ---------- animations ---------- */
 @keyframes fadeUp   { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes gradient { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
@@ -285,8 +289,15 @@ def b64(img):
 
 def confidence_level(conf):
     return (("High confidence", "#e7f6ea", "#1d7a2e") if conf >= 0.75 else
-            ("Medium confidence", "#fff4e0", "#9a5b00") if conf >= 0.5 else
-            ("Low confidence", "#fdeaea", "#b42323"))
+            ("Moderate confidence", "#fff4e0", "#9a5b00") if conf >= 0.5 else
+            ("Borderline grade", "#fdeaea", "#b42323"))
+
+
+def grade_range(probs, grade):
+    """Neighbouring-grade range: (lowest grade, highest grade, probability that the true grade is in it)."""
+    g = int(grade)
+    lo, hi = max(0, g - 1), min(4, g + 1)
+    return lo, hi, float(probs[lo:hi + 1].sum())
 
 
 T_ = PERF["test"] if PERF else None
@@ -456,6 +467,8 @@ elif result is not None:
         tenths = int(round(1000 * conf))             # confidence in tenths of a percent, e.g. 945 -> 94.5%
         severity = float(probs @ np.arange(5))
         level, lv_bg, lv_fg = confidence_level(conf)
+        r_lo, r_hi, r_p = grade_range(probs, grade)
+        range_text = f"{100 * r_p:.1f}% sure the grade is between KL {r_lo} and KL {r_hi}"
         headline = "Normal knee (no osteoarthritis)" if grade == "0" else f"{CLASSES[grade]} osteoarthritis"
         label = f"#{i + 1} · {k['label']}" if multi else source
         scale = "".join(
@@ -474,6 +487,8 @@ elif result is not None:
               <div class='muted' style='margin-top:6px' title='Probability-weighted average grade'>Severity score <b>{severity:.1f}</b> / 4</div></div>
           </div>
           <div class='scale'>{scale}</div>
+          <div class='range'>🎯 <b>{range_text}</b> <span class='muted'>(the exact grade above, give or take one grade;
+          true for {T_["within_one"] * 100 if T_ else 96:.0f}% of the {M['n']} test X-rays)</span></div>
         </div>""", unsafe_allow_html=True)
 
         if k["status"] == "reject":
@@ -484,8 +499,16 @@ elif result is not None:
                        "(different view, crop, zoom or image quality), so treat this grade with extra caution.")
         second = str(int(order[1]))
         if conf < 0.5 or probs[order[1]] > 0.3:
-            st.warning(f"The model is between **KL {grade} ({CLASSES[grade]})** and **KL {second} ({CLASSES[second]})** "
-                       f"({100*conf:.0f}% vs {100*probs[order[1]]:.0f}%). Borderline cases like this should be reviewed by a specialist.")
+            pair = sorted([int(grade), int(second)])
+            same_plan = pair == [0, 1]
+            note = ("Both mean no or only very early osteoarthritis, so the care advice is the same."
+                    if same_plan else
+                    "These are neighbouring grades on the scale; a doctor can confirm which one fits best."
+                    if abs(pair[0] - pair[1]) == 1 else
+                    "A doctor should take a second look at this X-ray.")
+            st.info(f"ℹ️ **Between KL {grade} ({CLASSES[grade]}) and KL {second} ({CLASSES[second]})**: "
+                    f"the model sees signs of both ({100*conf:.0f}% vs {100*probs[order[1]]:.0f}%). "
+                    f"Neighbouring grades can be hard to separate, even for radiologists. {note}")
         if ss.sample is not None and uploaded is None and not multi:
             ok = ss.sample == grade
             st.markdown(f"<div class='muted'>{'✅' if ok else '❌'} Ground truth for this sample is <b>KL {ss.sample}</b>"
@@ -554,7 +577,7 @@ elif result is not None:
 
         report_items.append(dict(label=k["label"], grade=grade, probs=probs, gray=k["gray"],
                                  heat=engine.overlay(k["gray"], k["cam"], 0.4), severity=severity,
-                                 confidence_level=level))
+                                 confidence_level=level, range_text=range_text))
 
     # ------------------------------------------------------------ PDF report
     if ss.get("pdf_key") != ss.an_key:

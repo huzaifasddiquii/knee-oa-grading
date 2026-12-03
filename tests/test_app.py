@@ -14,3 +14,4 @@ def test_app_starts_and_grades_a_sample():
     html = " ".join(m.value for m in at.markdown)
     assert "Moderate osteoarthritis" in html
     assert "Ground truth for this sample is <b>KL 3</b> (correct)" in html
+    assert "sure the grade is between KL 2 and KL 4" in html
