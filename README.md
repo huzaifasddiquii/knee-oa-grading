@@ -11,7 +11,9 @@
 ![OpenCV](https://img.shields.io/badge/OpenCV-CLAHE-5C3EE8?logo=opencv&logoColor=white)
 ![QWK](https://img.shields.io/badge/Test%20QWK-0.842-2ea44f)
 
-<img src="assets/app_screenshot.png" width="900" alt="Screenshot of the web app grading a KL 3 knee X-ray with a Grad-CAM heatmap">
+<img src="assets/app_demo.gif" width="900" alt="Demo: picking a sample X-ray, live analysis, result card, probabilities and the before/after slider">
+
+<sub>Live demo: pick a sample X-ray → live analysis → KL grade with confidence → Grad-CAM, probabilities and CLAHE slider</sub>
 
 </div>
 
@@ -37,6 +39,26 @@ This project builds an end-to-end pipeline that:
 | **2** | Minimal: definite osteophytes |
 | **3** | Moderate: multiple osteophytes, definite narrowing, some sclerosis |
 | **4** | Severe: large osteophytes, marked narrowing, bone deformity |
+
+---
+
+## 🖥️ App tour
+
+<p align="center"><img src="assets/app_home.png" width="900" alt="Home page with animated knee X-ray background"></p>
+<p align="center"><sub><b>Home:</b> animated knee X-ray background, upload box, one-click sample X-rays (KL 0–4) and a "How it works" guide</sub></p>
+
+<p align="center"><img src="assets/app_result.png" width="900" alt="Result card with Grad-CAM"></p>
+<p align="center"><sub><b>Result:</b> predicted KL grade, confidence (High / Medium / Low), severity scale and Grad-CAM heatmap with adjustable strength</sub></p>
+
+<table>
+<tr>
+<td width="33%"><img src="assets/app_probabilities.png" alt="Grade probabilities"><p align="center"><sub><b>Probabilities</b> for every KL grade</sub></p></td>
+<td width="33%"><img src="assets/app_compare.png" alt="Before/after slider"><p align="center"><sub><b>Drag slider:</b> original vs CLAHE-enhanced X-ray</sub></p></td>
+<td width="33%"><img src="assets/app_why.png" alt="Why this project"><p align="center"><sub><b>Why this matters:</b> impact of a correct vs wrong grade</sub></p></td>
+</tr>
+</table>
+
+**Highlights:** ✨ animated UI (count-up confidence, pulsing grade badge, live analysis steps, toast) · 🩻 knee-themed animated background · 🎯 sample X-rays for instant demo · ⬇️ downloadable heatmap · 🧭 sidebar with model metrics and KL scale
 
 ---
 
