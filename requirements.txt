@@ -1,6 +1,7 @@
 streamlit>=1.50
 numpy
 opencv-python-headless>=4.8
+fpdf2>=2.7
 # Linux (Streamlit Community Cloud): lighter CPU-only TensorFlow
 tensorflow-cpu>=2.16,<2.21 ; sys_platform == "linux"
 # macOS (Apple Silicon M1/M2/M3) and Windows: regular TensorFlow

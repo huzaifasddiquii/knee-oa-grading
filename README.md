@@ -9,7 +9,8 @@
 ![TensorFlow](https://img.shields.io/badge/TensorFlow-2.x-FF6F00?logo=tensorflow&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-app-FF4B4B?logo=streamlit&logoColor=white)
 ![OpenCV](https://img.shields.io/badge/OpenCV-CLAHE-5C3EE8?logo=opencv&logoColor=white)
-![QWK](https://img.shields.io/badge/Test%20QWK-0.842-2ea44f)
+![QWK](https://img.shields.io/badge/Test%20QWK-0.851-2ea44f)
+[![tests](https://github.com/huzaifasddiquii/knee-oa-grading/actions/workflows/tests.yml/badge.svg)](https://github.com/huzaifasddiquii/knee-oa-grading/actions/workflows/tests.yml)
 
 <img src="assets/app_demo.gif" width="900" alt="Demo: picking a sample X-ray, live analysis, result card, probabilities and the before/after slider">
 
@@ -48,7 +49,7 @@ This project builds an end-to-end pipeline that:
 <p align="center"><sub><b>Home:</b> animated knee X-ray background, upload box, one-click sample X-rays (KL 0–4) and a "How it works" guide</sub></p>
 
 <p align="center"><img src="assets/app_result.png" width="900" alt="Result card with Grad-CAM"></p>
-<p align="center"><sub><b>Result:</b> predicted KL grade, confidence (High / Medium / Low), severity scale and Grad-CAM heatmap with adjustable strength</sub></p>
+<p align="center"><sub><b>Result:</b> predicted KL grade, calibrated confidence (High / Medium / Low), severity score, Grad-CAM heatmap with adjustable strength and a <b>PDF report</b> button</sub></p>
 
 <table>
 <tr>
@@ -56,9 +57,25 @@ This project builds an end-to-end pipeline that:
 <td width="33%"><img src="assets/app_compare.png" alt="Before/after slider"><p align="center"><sub><b>Drag slider:</b> original vs CLAHE-enhanced X-ray</sub></p></td>
 <td width="33%"><img src="assets/app_why.png" alt="Why this project"><p align="center"><sub><b>Why this matters:</b> impact of a correct vs wrong grade</sub></p></td>
 </tr>
+<tr>
+<td width="33%"><img src="assets/app_bilateral.png" alt="Two knees graded separately"><p align="center"><sub><b>Two knees:</b> found automatically and graded separately</sub></p></td>
+<td width="33%"><img src="assets/app_reject.png" alt="Non-knee image rejected"><p align="center"><sub><b>Input check:</b> a cartoon face is rejected instead of graded</sub></p></td>
+<td width="33%"><img src="assets/app_performance.png" alt="Model performance section"><p align="center"><sub><b>Model performance:</b> metrics, confusion matrix, calibration</sub></p></td>
+</tr>
 </table>
 
-**Highlights:** ✨ animated UI (count-up confidence, pulsing grade badge, live analysis steps, toast) · 🩻 knee-themed animated background · 🎯 sample X-rays for instant demo · ⬇️ downloadable heatmap · 🧭 sidebar with model metrics and KL scale · 🛡️ **input check** that rejects photos, cartoons and other non-knee images before grading
+**Highlights**
+
+| | Feature |
+|---|---|
+| 🛡️ | **Input check**: photos, cartoons and other non-knee images are rejected before grading |
+| ✂️ | **Auto-crop**: wider leg X-rays are cropped to the knee joint automatically |
+| 🦵🦵 | **Both knees**: bilateral X-rays are split and each knee is graded separately |
+| 🎯 | **Calibrated confidence** (temperature scaling) + flip **test-time augmentation** |
+| 📄 | **PDF report** download: grade, confidence, probabilities, X-ray, Grad-CAM, plus a **care guide for that grade** (what it means, what to do, what to eat, exercise, what to avoid; based on ACR 2019, OARSI 2019 and NICE 2022 guidelines) |
+| 📈 | **Model performance** section: metrics, confusion matrix, reliability chart, per-grade recall |
+| ✨ | Animated UI, knee-themed background, sample X-rays, downloadable heatmap |
+| ✅ | **Automated tests** (pytest + Streamlit AppTest) running on GitHub Actions |
 
 ---
 
@@ -132,6 +149,20 @@ This project builds an end-to-end pipeline that:
 </ul></td>
 </tr>
 </table>
+
+### 🚀 Improvements in the deployed app (no retraining)
+
+Measured on the local copy of the test split (1,651 X-rays). Every setting was chosen on the **validation set only**; the test set was used once to report the numbers.
+
+| Inference setting | Accuracy | Macro F1 | **QWK** | MAE | Calibration error (ECE) |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Single pass (original) | 68.0% | 0.698 | 0.841 | 0.361 | 3.8% |
+| + flip test-time augmentation | **69.6%** | **0.721** | **0.851** | **0.342** | 4.1% |
+| + temperature scaling (T = 0.88, **deployed**) | **69.6%** | **0.721** | **0.851** | **0.342** | **2.6%** |
+
+- **Test-time augmentation**: each X-ray is graded together with its mirror image and the two predictions are averaged (+1.6 accuracy points, +0.010 QWK).
+- **Temperature scaling** does not change the grade, only makes the confidence more honest: when the app says "90%", it is right about 90% of the time.
+- **QWK-optimised grade thresholds** (cut-points on the expected grade, tuned on validation) were also tried: QWK rose to 0.860 but accuracy fell to 68.1% and the shown confidence would no longer match the shown grade, so the app keeps the most-likely grade and shows the expected grade as a **severity score** instead.
 
 ---
 
@@ -260,7 +291,7 @@ Upload any knee X-ray (PNG/JPG), or click one of the **KL 0–KL 4 sample button
 | `No matching distribution found for tensorflow` | Your Python version is wrong (e.g. 3.13). Delete the `.venv` folder and recreate it with Python **3.11** |
 | `Model files not found` | Make sure `model/knee_oa_weights_fp16.npz` and `model/model_info.json` exist |
 | Port 8501 already in use | `python -m streamlit run app.py --server.port 8502` |
-| First prediction is slow | Normal: the model loads once (~10 s), after that each X-ray takes about 1 s |
+| First prediction is slow | Normal: the model loads once (~10 s), after that each X-ray takes 1–2 s (a few seconds more when the app has to search for the knee in a large or two-knee X-ray) |
 
 ---
 
@@ -268,18 +299,26 @@ Upload any knee X-ray (PNG/JPG), or click one of the **KL 0–KL 4 sample button
 
 ```
 knee-oa-grading/
-├── app.py                      # Streamlit app (preprocess → predict → Grad-CAM)
-├── requirements.txt
+├── app.py                      # Streamlit UI
+├── knee_engine.py              # model, knee check, auto-crop, TTA + calibration, Grad-CAM
+├── report.py                   # PDF report (fpdf2): result page + care-guide page per knee
+├── guidance.py                 # patient-friendly advice for each KL grade
+├── requirements.txt / requirements-dev.txt
 ├── model/
 │   ├── knee_oa_weights_fp16.npz   # trained DenseNet121 weights (fp16, ~13 MB)
 │   ├── model_info.json            # architecture, image size, class names
-│   └── ood_stats.npz              # reference statistics for the "is this a knee X-ray?" check
+│   ├── ood_stats.npz              # reference statistics for the "is this a knee X-ray?" check
+│   └── performance.json           # test metrics, confusion matrix, calibration (temperature)
 ├── samples/                    # 5 sample X-rays (KL 0–4) for the "Try a sample" buttons
+├── tests/                      # pytest unit tests + Streamlit AppTest smoke test
+├── .github/workflows/tests.yml # runs the tests on every push
 ├── assets/                     # README figures
 └── .streamlit/config.toml
 ```
 
-The model is stored as compact fp16 weights; `app.py` rebuilds the architecture in code and loads them with `set_weights` (verified identical predictions).
+The model is stored as compact fp16 weights; `knee_engine.py` rebuilds the architecture in code and loads them with `set_weights` (verified identical predictions).
+
+**Run the tests:** `python -m pip install -r requirements-dev.txt` then `python -m pytest -q` (18 tests, about a minute).
 
 ---
 

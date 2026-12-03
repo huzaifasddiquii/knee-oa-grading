@@ -1,11 +1,11 @@
 """
 Knee Osteoarthritis Detection - Streamlit web application
-Upload a knee X-ray -> predicted Kellgren-Lawrence (KL) grade, confidence score and Grad-CAM heatmap.
-Run locally with:  streamlit run app.py
+Upload a knee X-ray -> knee check -> KL grade (0-4) with calibrated confidence, Grad-CAM heatmap and a PDF report.
+Run locally with:  python -m streamlit run app.py
+The model / image logic lives in knee_engine.py (unit-tested in tests/); the PDF is built in report.py.
 """
 import base64
 import html
-import json
 import os
 import time
 
@@ -13,139 +13,20 @@ import cv2
 import numpy as np
 import streamlit as st
 import streamlit.components.v1 as components
-import tensorflow as tf
-from tensorflow import keras
-from tensorflow.keras import layers
 
-APP_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_DIR = os.path.join(APP_DIR, "model")
+from knee_engine import APP_DIR, KneeEngine
+from report import build_report
+
 GRADE_COLOURS = {"0": "#2e7d32", "1": "#9e9d24", "2": "#f9a825", "3": "#ef6c00", "4": "#c62828"}
+SAMPLE_DIR = os.path.join(APP_DIR, "samples")
 
 st.set_page_config(page_title="Knee OA Grading · AI X-ray Analysis", page_icon="🦴", layout="wide",
                    initial_sidebar_state="expanded")
-SAMPLE_DIR = os.path.join(APP_DIR, "samples")
-
-
-# ---------------------------------------------------------------- model loading
-def build_model(name, img_size):
-    """Rebuilds exactly the same network that was trained on Kaggle (Step 2 v2)."""
-    imnet_mean = np.array([0.485, 0.456, 0.406]); imnet_std = np.array([0.229, 0.224, 0.225])
-    backbones = {
-        "ResNet50": (keras.applications.ResNet50, dict(mean=[103.939, 116.779, 123.68], variance=[1.0, 1.0, 1.0])),
-        "DenseNet121": (keras.applications.DenseNet121, dict(mean=(255 * imnet_mean).tolist(), variance=((255 * imnet_std) ** 2).tolist())),
-        "EfficientNetB0": (keras.applications.EfficientNetB0, None),
-    }
-    constructor, norm = backbones[name]
-    augment = keras.Sequential([                      # inactive at prediction time, kept so weights line up
-        layers.RandomFlip("horizontal"), layers.RandomRotation(10 / 360), layers.RandomZoom(0.1),
-        layers.RandomTranslation(0.1, 0.1), layers.RandomBrightness(0.1, value_range=(0, 255)),
-    ], name="augmentation")
-    base = constructor(include_top=False, weights=None, input_shape=(img_size, img_size, 3))
-    inputs = keras.Input(shape=(img_size, img_size, 3), name="xray")
-    x = augment(inputs)
-    if norm is not None:
-        x = layers.Normalization(mean=norm["mean"], variance=norm["variance"], name="scaling")(x)
-    x = base(x, training=False)
-    x = layers.GlobalAveragePooling2D(name="gap")(x)
-    x = layers.Dropout(0.3, name="dropout")(x)
-    outputs = layers.Dense(5, activation="softmax", name="kl_grade")(x)
-    return keras.Model(inputs, outputs)
 
 
 @st.cache_resource(show_spinner="Loading the model (first time only)...")
-def load_model():
-    info = json.load(open(os.path.join(MODEL_DIR, "model_info.json")))
-    model = build_model(info["model_name"], info["img_size"])
-    npz = np.load(os.path.join(MODEL_DIR, "knee_oa_weights_fp16.npz"))
-    model.set_weights([npz[k].astype(np.float32) for k in sorted(npz.files)])
-    parts = {
-        "backbone": [l for l in model.layers if isinstance(l, keras.Model) and l.name != "augmentation"][0],
-        "scaling": model.get_layer("scaling") if "scaling" in [l.name for l in model.layers] else None,
-        "gap": model.get_layer("gap"), "dropout": model.get_layer("dropout"), "head": model.get_layer("kl_grade"),
-    }
-    ood_path = os.path.join(MODEL_DIR, "ood_stats.npz")
-    if os.path.exists(ood_path):
-        st_ = np.load(ood_path)
-        layer = str(st_["layer"])
-        bb = parts["backbone"]
-        if layer in [l.name for l in bb.layers]:
-            parts["ood"] = {"model": keras.Model(bb.input, bb.get_layer(layer).output),
-                            "mean": st_["mean"], "precision": st_["precision"],
-                            "warn": float(st_["warn"]), "reject": float(st_["reject"])}
-    return model, parts, info
-
-
-# ---------------------------------------------------------------- pre-processing (same as training)
-def preprocess(file_bytes, info):
-    arr = np.frombuffer(file_bytes, np.uint8)
-    gray = cv2.imdecode(arr, cv2.IMREAD_GRAYSCALE) if arr.size else None
-    if gray is None:
-        raise ValueError("This file could not be read as an image. It may be empty or damaged; please try another JPG or PNG.")
-    if min(gray.shape[:2]) < 64:
-        raise ValueError(f"This image is too small ({gray.shape[1]}×{gray.shape[0]} px). Please upload an X-ray of at least 64×64 px.")
-    size = info["img_size"]
-    gray = cv2.resize(gray, (size, size), interpolation=cv2.INTER_AREA)
-    clahe = cv2.createCLAHE(clipLimit=info["clahe"]["clip_limit"], tileGridSize=tuple(info["clahe"]["tile_grid"]))
-    gray = clahe.apply(gray)
-    return gray, np.stack([gray] * 3, axis=-1).astype("float32")
-
-
-# ---------------------------------------------------------------- prediction + Grad-CAM
-def predict_with_cam(parts, img_rgb, size):
-    x = tf.convert_to_tensor(img_rgb[None])
-    with tf.GradientTape() as tape:
-        h = parts["scaling"](x) if parts["scaling"] is not None else x
-        fmap = parts["backbone"](h, training=False)
-        tape.watch(fmap)
-        probs = parts["head"](parts["dropout"](parts["gap"](fmap), training=False))
-        cls = int(tf.argmax(probs[0]))
-        score = probs[:, cls]
-    grads = tape.gradient(score, fmap)
-    weights = tf.reduce_mean(grads, axis=(1, 2))
-    cam = tf.nn.relu(tf.reduce_sum(fmap[0] * weights[0], axis=-1)).numpy()
-    cam = cv2.resize(cam / (cam.max() + 1e-8), (size, size))
-    return probs.numpy()[0], cam
-
-
-# ---------------------------------------------------------------- is this really a knee X-ray?
-def _trim_borders(gray, tol=6):
-    """Remove flat borders (black/white frames, screenshot margins) around the image."""
-    m = gray.astype(np.float32)
-    r, c = np.where(m.std(1) > tol)[0], np.where(m.std(0) > tol)[0]
-    if len(r) < 20 or len(c) < 20:
-        return gray
-    return gray[r[0]:r[-1] + 1, c[0]:c[-1] + 1]
-
-
-def check_knee_xray(file_bytes, parts, info):
-    """Runs before grading. Returns (status, reason, score) with status "ok", "warn" or "reject".
-    1) colour: X-rays are black and white, so a strongly coloured picture is rejected.
-    2) similarity: Mahalanobis distance of the image's DenseNet features (pool4 block) from the
-       distribution of real knee X-rays in the training set. Far away = not a knee X-ray."""
-    colour = cv2.imdecode(np.frombuffer(file_bytes, np.uint8), cv2.IMREAD_COLOR)
-    sat = float(cv2.cvtColor(colour, cv2.COLOR_BGR2HSV)[:, :, 1].mean() / 255) if colour is not None else 0.0
-    if sat > 0.30:
-        return "reject", "it is a <b>colour picture</b>, while X-rays are black and white", None
-    ood = parts.get("ood")
-    if ood is None:
-        return "ok", "", None
-    gray = cv2.imdecode(np.frombuffer(file_bytes, np.uint8), cv2.IMREAD_GRAYSCALE)
-    gray = cv2.resize(_trim_borders(gray), (info["img_size"],) * 2, interpolation=cv2.INTER_AREA)
-    gray = cv2.createCLAHE(2.0, (8, 8)).apply(cv2.equalizeHist(gray))
-    x = tf.convert_to_tensor(np.stack([gray] * 3, axis=-1).astype("float32")[None])
-    h = parts["scaling"](x) if parts["scaling"] is not None else x
-    f = tf.reduce_mean(ood["model"](h, training=False), axis=(1, 2)).numpy()[0] - ood["mean"]
-    score = float(np.sqrt(f @ ood["precision"] @ f))
-    if score > ood["reject"]:
-        return "reject", "its patterns are very different from the <b>knee X-rays the model was trained on</b>", score
-    if score > ood["warn"]:
-        return "warn", "", score
-    return "ok", "", score
-
-
-def overlay(gray, cam, alpha=0.4):
-    heat = cv2.applyColorMap(np.uint8(255 * cam), cv2.COLORMAP_JET)[:, :, ::-1]
-    return np.uint8((1 - alpha) * np.stack([gray] * 3, axis=-1) + alpha * heat)
+def load_engine():
+    return KneeEngine()
 
 
 # ---------------------------------------------------------------- styling
@@ -290,6 +171,29 @@ div[data-testid="stFileUploader"] section { border-radius: 14px; border: 2px das
 .reject p { color: #333; margin: 0 0 12px 0; }
 .rj-tips { background: #fdf3f3; border-radius: 10px; padding: 10px 14px; color: #444; font-size: .92rem; }
 
+/* ---------- performance section ---------- */
+.stats.six { grid-template-columns: repeat(6, 1fr); }
+.stats.six .big { font-size: 1.6rem; }
+.delta { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
+.delta.up { background: #e7f6ea; color: #1d7a2e; } .delta.down { background: #fdeaea; color: #b42323; }
+.perf-grid { display: grid; grid-template-columns: 1.1fr 1.2fr 1fr; gap: 16px; margin-top: 16px; }
+.cm { display: grid; grid-template-columns: 48px repeat(5, 1fr); gap: 4px; }
+.cm-lab { font-size: .78rem; color: #666; display: flex; align-items: center; justify-content: center; font-weight: 600; }
+.cm-cell { border-radius: 8px; padding: 8px 2px; text-align: center; line-height: 1.15; transition: transform .2s; }
+.cm-cell:hover { transform: scale(1.08); }
+.cm-cell b { display: block; font-size: .95rem; } .cm-cell span { font-size: .7rem; opacity: .85; }
+.rel-row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+.rel-bin { flex: 0 0 64px; font-size: .8rem; color: #444; }
+.rel-bars { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.rel-bar { height: 13px; border-radius: 6px; position: relative; transform-origin: left; animation: grow 1s cubic-bezier(.2,.8,.2,1) both; }
+.rel-bar span { position: absolute; left: 6px; top: -1px; font-size: .68rem; color: #fff; white-space: nowrap; }
+.rel-bar.rb-conf { background: #84b9f3; } .rel-bar.rb-acc { background: #1b64be; }
+.rel-n { flex: 0 0 34px; text-align: right; font-size: .75rem; color: #888; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: .8rem; color: #444; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.perf .prow .name { flex-basis: 108px; font-size: .85rem; } .perf .prow .val { flex-basis: 40px; } .perf .prow .track { min-width: 60px; }
+@media (max-width: 1100px) { .perf-grid { grid-template-columns: 1fr; } .stats.six { grid-template-columns: repeat(3, 1fr); } }
+
 /* ---------- animations ---------- */
 @keyframes fadeUp   { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes gradient { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
@@ -350,7 +254,9 @@ div[data-testid="stFileUploader"] section:hover { border-color: #338ced; backgro
 
 st.markdown("<div class='kbg'><div class='grid'></div><div class='orb' style='width:420px;height:420px;left:60%;top:10%;background:#b6d5f8'></div><div class='orb' style='width:360px;height:360px;left:10%;top:55%;background:#cce3fd;animation-delay:-9s'></div><div class='knee' style='left:24%;top:58%;width:230px;height:402px;--r:-12deg;--d:26s;--o:.16;--x:30px'></div><div class='knee' style='left:80%;top:8%;width:260px;height:455px;--r:14deg;--d:32s;--o:.14;--x:-30px'></div><div class='knee' style='left:70%;top:66%;width:190px;height:332px;--r:-6deg;--d:24s;--o:.14;--x:24px'></div><div class='knee' style='left:38%;top:-6%;width:150px;height:262px;--r:20deg;--d:28s;--o:.12;--x:-20px'></div><div class='knee' style='left:52%;top:78%;width:170px;height:297px;--r:8deg;--d:30s;--o:.13;--x:26px'></div><div class='knee' style='left:90%;top:44%;width:140px;height:245px;--r:-18deg;--d:22s;--o:.13;--x:-24px'></div><div class='scan'></div></div>", unsafe_allow_html=True)
 
-model, parts, info = load_model()
+engine = load_engine()
+info = engine.info
+PERF = engine.performance
 CLASSES = info["classes"]
 SAMPLES = {"0": "kl0_normal.png", "1": "kl1_doubtful.png", "2": "kl2_minimal.png",
            "3": "kl3_moderate.png", "4": "kl4_severe.png"}
@@ -373,17 +279,34 @@ def to_png(img):
     return buf.tobytes()
 
 
+def b64(img):
+    return base64.b64encode(to_png(img)).decode()
+
+
+def confidence_level(conf):
+    return (("High confidence", "#e7f6ea", "#1d7a2e") if conf >= 0.75 else
+            ("Medium confidence", "#fff4e0", "#9a5b00") if conf >= 0.5 else
+            ("Low confidence", "#fdeaea", "#b42323"))
+
+
+T_ = PERF["test"] if PERF else None
+M = dict(qwk=f"{T_['qwk']:.3f}" if T_ else "0.842", acc=f"{100 * T_['accuracy']:.1f}%" if T_ else "68.2%",
+         f1=f"{T_['macro_f1']:.3f}" if T_ else "0.700", one=f"{100 * T_['errors_one_off']:.0f}%" if T_ else "87%",
+         n=f"{T_['n']:,}" if T_ else "1,656")
+
+
 # ---------------------------------------------------------------- sidebar
 with st.sidebar:
     st.markdown("<div class='side-title'>🦴 Knee OA Grader</div>"
                 "<div class='muted'>AI-assisted Kellgren–Lawrence grading</div>", unsafe_allow_html=True)
     st.markdown("##### Model performance (test set)")
     st.markdown(f"""<div class='mgrid'>
-      <div class='mbox'><div class='v'>0.842</div><div class='k'>QWK (main metric)</div></div>
-      <div class='mbox'><div class='v'>68.2%</div><div class='k'>Accuracy</div></div>
-      <div class='mbox'><div class='v'>0.700</div><div class='k'>Macro F1</div></div>
-      <div class='mbox'><div class='v'>87%</div><div class='k'>Errors only ±1 grade</div></div>
-    </div><div class='muted'>{info['model_name']} · 1,656 unseen X-rays</div>""", unsafe_allow_html=True)
+      <div class='mbox'><div class='v'>{M['qwk']}</div><div class='k'>QWK (main metric)</div></div>
+      <div class='mbox'><div class='v'>{M['acc']}</div><div class='k'>Accuracy</div></div>
+      <div class='mbox'><div class='v'>{M['f1']}</div><div class='k'>Macro F1</div></div>
+      <div class='mbox'><div class='v'>{M['one']}</div><div class='k'>Errors only ±1 grade</div></div>
+    </div><div class='muted'>{info['model_name']} + flip TTA · {M['n']} unseen X-rays ·
+    <a href='#perf' target='_self'>details ↓</a></div>""", unsafe_allow_html=True)
     st.markdown("##### KL grading scale")
     st.markdown("".join(
         f"<div class='kl'><span class='dot' style='background:{GRADE_COLOURS[g]}'></span>"
@@ -404,9 +327,10 @@ st.markdown(f"""
   <div class='chips'>
     <span class='chip'>🧠 <b>{info['model_name']}</b> transfer learning</span>
     <span class='chip'>🩻 <b>8,260</b> X-ray dataset (5,778 for training)</span>
-    <span class='chip'>🎯 QWK <b>0.842</b></span>
+    <span class='chip'>🎯 QWK <b>{M['qwk']}</b></span>
     <span class='chip'>✨ CLAHE enhancement</span>
     <span class='chip'>🔥 Explainable AI</span>
+    <a class='chip' href='#perf' target='_self' style='text-decoration:none'>📈 Model performance ↓</a>
     <a class='chip' href='#why' target='_self' style='text-decoration:none'>💡 Why this matters ↓</a>
   </div>
 </div>""", unsafe_allow_html=True)
@@ -428,13 +352,14 @@ with left:
 with right:
     st.markdown("""<div class='card'><h4>How it works</h4>
       <div class='step'><div class='num'>1</div><div><div class='t'>Enhance</div>
-        <div class='d'>Grayscale, resize to 224×224 and CLAHE to sharpen bone edges and joint space.</div></div></div>
+        <div class='d'>Checks it is a knee X-ray, finds the knee(s), then grayscale, 224×224 and CLAHE to sharpen the joint space.</div></div></div>
       <div class='step'><div class='num'>2</div><div><div class='t'>Classify</div>
-        <div class='d'>A fine-tuned CNN outputs a probability for each KL grade 0–4.</div></div></div>
+        <div class='d'>A fine-tuned CNN (plus a mirrored copy) gives a calibrated probability for each KL grade 0–4.</div></div></div>
       <div class='step' style='margin-bottom:0'><div class='num'>3</div><div><div class='t'>Explain</div>
-        <div class='d'>Grad-CAM shows which regions of the knee drove the decision.</div></div></div>
+        <div class='d'>Grad-CAM shows which regions drove the decision; download everything as a PDF report.</div></div></div>
     </div>""", unsafe_allow_html=True)
 
+# ---------------------------------------------------------------- analysis
 if uploaded is not None:
     file_bytes, source = uploaded.getvalue(), html.escape(uploaded.name)
 elif ss.sample is not None:
@@ -443,161 +368,278 @@ elif ss.sample is not None:
 else:
     file_bytes = None
 
-rejected = False
-if file_bytes is not None:
-    try:
-        gray, rgb = preprocess(file_bytes, info)
-    except ValueError as e:
-        st.error(f"⚠️ {e}")
-        file_bytes, rejected = None, True
+result, fresh, bad_file = None, False, False
 if file_bytes is not None:
     key = hash(file_bytes)
-    if ss.get("check_key") != key:
-        ss.check_key, ss.check_out = key, check_knee_xray(file_bytes, parts, info)
-    check, why_not, ood_score = ss.check_out
-    is_knee = check != "reject"
-    if not is_knee and ss.get("force_key") != key:
-        rejected = True
-        thumb = cv2.imdecode(np.frombuffer(file_bytes, np.uint8), cv2.IMREAD_COLOR)
-        thumb = cv2.cvtColor(thumb, cv2.COLOR_BGR2RGB)
-        a, b = st.columns([1, 2.6], gap="large")
-        a.image(thumb, caption="Your upload", width="stretch")
-        b.markdown(f"""<div class='reject'><div class='rj-ic'>🚫</div>
-          <h3>This doesn't look like a knee X-ray</h3>
-          <p>The model was not run because {why_not}.
-          Grading an unrelated picture would give a <b>meaningless KL grade</b>.</p>
-          <div class='rj-tips'><b>Please upload:</b> a front-view (AP/PA) X-ray of a single knee,
-          as a PNG or JPG, ideally cropped around the joint. Or try one of the sample buttons above.</div>
-          </div>""", unsafe_allow_html=True)
-        if ood_score is not None:
-            b.markdown(f"<div class='muted' style='margin-top:6px'>Knee X-ray similarity check: distance "
-                       f"<b>{ood_score:.1f}</b> (knee X-rays usually score below "
-                       f"<b>{parts['ood']['warn']:.0f}</b>; above <b>{parts['ood']['reject']:.0f}</b> is rejected)</div>", unsafe_allow_html=True)
-        def _force(k=key):
-            ss.force_key = k
-        b.button("It is a knee X-ray, analyse anyway", on_click=_force)
-        st.toast("Not a knee X-ray, grading skipped", icon="🚫")
+    force = ss.get("force_key") == key
+    try:
+        if ss.get("an_key") != (key, force):          # run (and animate) only for a new image
+            with st.status("Analysing the X-ray...", expanded=True) as status:
+                st.write("🔍 Checking that this is a knee X-ray and locating the knee(s)...")
+                result = engine.analyse(file_bytes, force=force)
+                if not result["knees"]:
+                    status.update(label="Not a knee X-ray, grading skipped", state="error", expanded=False)
+                else:
+                    if result["mode"] == "bilateral":
+                        st.write("🦵🦵 Found two knees, grading each one separately")
+                    elif result["mode"] == "crop":
+                        st.write("✂️ Auto-cropped the image around the knee joint")
+                    st.write("✨ Enhanced contrast with CLAHE")
+                    time.sleep(0.3)
+                    st.write(f"🧠 Ran {info['model_name']} on the X-ray and its mirror image (test-time augmentation)")
+                    time.sleep(0.3)
+                    st.write("🔥 Computed the Grad-CAM heatmap")
+                    status.update(label="Analysis complete", state="complete", expanded=False)
+            ss.an_key, ss.an_out, fresh = (key, force), result, True
+        else:
+            result = ss.an_out
+    except ValueError as e:
+        st.error(f"⚠️ {e}")
+        result, file_bytes, bad_file = None, None, True
 
-if file_bytes is None and not rejected:
+if file_bytes is None and not bad_file:
     st.write("")
     st.info("👆 Upload an X-ray or pick a sample to see the prediction.")
-elif file_bytes is not None and not rejected:
-    original = cv2.resize(cv2.imdecode(np.frombuffer(file_bytes, np.uint8), cv2.IMREAD_GRAYSCALE),
-                          (info["img_size"],) * 2, interpolation=cv2.INTER_AREA)
 
-    if ss.get("last_key") != key:              # animate the pipeline only for a new image
-        with st.status("Analysing the X-ray...", expanded=True) as status:
-            st.write("🔍 Verified: this looks like a knee X-ray" if is_knee else "⚠️ Similarity check failed, analysing anyway on request")
-            st.write("✨ Enhancing contrast with CLAHE...")
-            time.sleep(0.4)
-            st.write(f"🧠 Running {info['model_name']}...")
-            probs, cam = predict_with_cam(parts, rgb, info["img_size"])
-            st.write("🔥 Computing the Grad-CAM heatmap...")
-            time.sleep(0.3)
-            status.update(label="Analysis complete", state="complete", expanded=False)
-        ss.last_key, ss.last_out = key, (probs, cam)
+elif result is not None and not result["knees"]:
+    # ------------------------------------------------------------ not a knee X-ray
+    thumb = cv2.cvtColor(cv2.imdecode(np.frombuffer(file_bytes, np.uint8), cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+    a, b = st.columns([1, 2.6], gap="large")
+    a.image(thumb, caption="Your upload", width="stretch")
+    b.markdown(f"""<div class='reject'><div class='rj-ic'>🚫</div>
+      <h3>This doesn't look like a knee X-ray</h3>
+      <p>The model was not run because {result['reason']}.
+      Grading an unrelated picture would give a <b>meaningless KL grade</b>.</p>
+      <div class='rj-tips'><b>Please upload:</b> a front-view (AP/PA) X-ray of one or both knees,
+      as a PNG or JPG. Wider leg X-rays are fine; the app finds the knee joint itself. Or try a sample above.</div>
+      </div>""", unsafe_allow_html=True)
+    if result["whole_score"] is not None and engine.ood:
+        b.markdown(f"<div class='muted' style='margin-top:6px'>Knee X-ray similarity check: distance "
+                   f"<b>{result['whole_score']:.1f}</b> (knee X-rays usually score below "
+                   f"<b>{engine.ood['warn']:.0f}</b>; above <b>{engine.ood['reject']:.0f}</b> is rejected)</div>",
+                   unsafe_allow_html=True)
+
+    def _force(k=key):
+        ss.force_key = k
+    b.button("It is a knee X-ray, analyse anyway", on_click=_force)
+    if fresh:
+        st.toast("Not a knee X-ray, grading skipped", icon="🚫")
+
+elif result is not None:
+    knees = result["knees"]
+    multi = len(knees) > 1
+
+    # ------------------------------------------------------------ where the knee(s) were found
+    if result["mode"] in ("crop", "bilateral"):
+        full = cv2.cvtColor(result["gray"], cv2.COLOR_GRAY2RGB)
+        t = max(2, int(min(full.shape[:2]) / 150))
+        for i, k in enumerate(knees):
+            x, y, w, h = k["box"]
+            cv2.rectangle(full, (x, y), (x + w, y + h), (51, 140, 237), t)
+            cv2.putText(full, f"#{i + 1}", (x + 3 * t, y + 12 * t), cv2.FONT_HERSHEY_SIMPLEX, t / 2.2, (51, 140, 237), t)
+        a, b = st.columns([1, 2.2], gap="large")
+        a.image(full, caption="Where the app looked", width="stretch")
+        msg = ("Two knees were found in this X-ray, so each one is graded <b>separately</b> below. "
+               "In radiology the patient's <b>right</b> knee is usually shown on the <b>left</b> of the image."
+               if multi else
+               "The upload was larger than a knee close-up, so the app <b>automatically cropped</b> the knee joint "
+               "(blue box) before grading, the same framing the model was trained on.")
+        b.markdown(f"<div class='card'><h4>🔎 Knee joint located automatically</h4><div class='muted' "
+                   f"style='font-size:1rem;color:#333'>{msg}</div></div>", unsafe_allow_html=True)
+
+    report_items = []
+    for i, k in enumerate(knees):
+        probs = k["probs"]
+        order = np.argsort(probs)[::-1]
+        grade, conf = str(int(order[0])), float(probs[order[0]])
+        colour = GRADE_COLOURS[grade]
+        tenths = int(round(1000 * conf))             # confidence in tenths of a percent, e.g. 945 -> 94.5%
+        severity = float(probs @ np.arange(5))
+        level, lv_bg, lv_fg = confidence_level(conf)
+        headline = "Normal knee (no osteoarthritis)" if grade == "0" else f"{CLASSES[grade]} osteoarthritis"
+        label = f"#{i + 1} · {k['label']}" if multi else source
+        scale = "".join(
+            f"<div class='seg{' on' if g == grade else ''}' style='color:{GRADE_COLOURS[g]};--pc:{GRADE_COLOURS[g]}88'>"
+            f"<div class='bar' style='background:{GRADE_COLOURS[g]}'></div><div class='lab'>KL {g} · {n}</div></div>"
+            for g, n in CLASSES.items())
+        st.markdown(f"""
+        <div class='result' style='border-top:6px solid {colour}'>
+          <div class='res-row'>
+            <div class='badge' style='background:{colour};color:{text_on(colour)};--pc:{colour}88'><div class='l'>KL</div><div class='n'>{grade}</div></div>
+            <div class='res-text'><div class='k'>Predicted grade · {label}</div>
+              <h2 style='color:{colour}'>{headline}</h2><p>{info['descriptions'][grade]}</p></div>
+            <div class='conf'><div class='muted'>Confidence</div>
+              <div class='v' title='{tenths / 10:.1f}%' aria-label='{tenths / 10:.1f}%'><span class='count' style='--target:{tenths // 10}'></span>.{tenths % 10}%</div>
+              <span class='c' style='background:{lv_bg};color:{lv_fg}'>{level}</span>
+              <div class='muted' style='margin-top:6px' title='Probability-weighted average grade'>Severity score <b>{severity:.1f}</b> / 4</div></div>
+          </div>
+          <div class='scale'>{scale}</div>
+        </div>""", unsafe_allow_html=True)
+
+        if k["status"] == "reject":
+            st.warning("You chose to analyse this image although it did not pass the knee X-ray check, "
+                       "so this grade may be meaningless.")
+        elif k["status"] == "warn":
+            st.warning("This X-ray looks somewhat different from the knee X-rays the model was trained on "
+                       "(different view, crop, zoom or image quality), so treat this grade with extra caution.")
+        second = str(int(order[1]))
+        if conf < 0.5 or probs[order[1]] > 0.3:
+            st.warning(f"The model is between **KL {grade} ({CLASSES[grade]})** and **KL {second} ({CLASSES[second]})** "
+                       f"({100*conf:.0f}% vs {100*probs[order[1]]:.0f}%). Borderline cases like this should be reviewed by a specialist.")
+        if ss.sample is not None and uploaded is None and not multi:
+            ok = ss.sample == grade
+            st.markdown(f"<div class='muted'>{'✅' if ok else '❌'} Ground truth for this sample is <b>KL {ss.sample}</b>"
+                        f"{' (correct)' if ok else ''}.</div>", unsafe_allow_html=True)
+
+        t1, t2, t3 = st.tabs(["🔥 Grad-CAM explanation", "📊 Grade probabilities", "🩻 Original vs enhanced"])
+        with t1:
+            a, b, c = st.columns([1, 1, 0.9], gap="large")
+            with c:
+                alpha = st.slider("Heatmap strength", 0.0, 0.8, 0.4, 0.05, key=f"alpha_{i}")
+                st.markdown("""<div class='card'><h4>How to read this</h4>
+                  <div class='step'><div class='num' style='background:#fdeaea;color:#b42323'>●</div><div>
+                    <div class='t'>Red / yellow</div><div class='d'>Regions that pushed the model most towards this grade.</div></div></div>
+                  <div class='step' style='margin-bottom:0'><div class='num'>●</div><div>
+                    <div class='t'>Blue</div><div class='d'>Regions that had little influence.</div></div></div>
+                  <div class='muted' style='margin-top:12px'>A trustworthy prediction focuses on the
+                    <b>joint space</b> and bone margins, where narrowing and osteophytes appear.</div></div>""",
+                            unsafe_allow_html=True)
+            heat = engine.overlay(k["gray"], k["cam"], alpha)
+            a.image(k["gray"], caption="Enhanced X-ray (model input)", width="stretch", clamp=True)
+            b.image(heat, caption="Grad-CAM heatmap", width="stretch")
+            c.download_button("⬇️ Download heatmap", to_png(heat), file_name=f"gradcam_knee{i + 1}_KL{grade}.png",
+                              mime="image/png", width="stretch", key=f"dl_heat_{i}")
+        with t2:
+            rows = "".join(
+                f"<div class='prow{' top' if g == grade else ''}'><div class='name'>KL {g} · {n}</div>"
+                f"<div class='track'><div class='fill' style='width:{max(100*probs[int(g)],0.5):.1f}%;background:{GRADE_COLOURS[g]}'></div></div>"
+                f"<div class='val'>{100*probs[int(g)]:.1f}%</div></div>" for g, n in CLASSES.items())
+            st.markdown(f"<div class='card'>{rows}<div class='muted' style='margin-top:10px'>"
+                        "Calibrated probabilities (average of the X-ray and its mirror image, temperature-scaled "
+                        "on the validation set); they add up to 100%.</div></div>", unsafe_allow_html=True)
+        with t3:
+            st.markdown("<div class='muted' style='margin-bottom:8px'>Drag the handle to compare the original X-ray "
+                        "with the CLAHE-enhanced version the model sees.</div>", unsafe_allow_html=True)
+            components.html(f"""
+            <style>
+              .cmp {{ position:relative; width:440px; max-width:100%; aspect-ratio:1; border-radius:14px; overflow:hidden;
+                     user-select:none; cursor:ew-resize; box-shadow:0 6px 20px rgba(16,24,40,.12); font-family:sans-serif; }}
+              .cmp img {{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; }}
+              .cmp .top {{ clip-path: inset(0 50% 0 0); }}
+              .cmp .line {{ position:absolute; top:0; bottom:0; left:50%; width:3px; background:#fff; transform:translateX(-50%); }}
+              .cmp .knob {{ position:absolute; top:50%; left:50%; width:42px; height:42px; border-radius:50%; background:#fff;
+                     transform:translate(-50%,-50%); box-shadow:0 2px 10px rgba(0,0,0,.3); display:flex; align-items:center;
+                     justify-content:center; color:#1b64be; font-weight:700; font-size:16px; }}
+              .cmp .tag {{ position:absolute; top:12px; padding:4px 10px; border-radius:999px; background:rgba(0,0,0,.55);
+                     color:#fff; font-size:12px; }}
+            </style>
+            <div class="cmp" id="cmp">
+              <img src="data:image/png;base64,{b64(k['gray'])}">
+              <img class="top" id="top" src="data:image/png;base64,{b64(k['original'])}">
+              <div class="line" id="line"></div><div class="knob" id="knob">⇆</div>
+              <span class="tag" style="left:12px">Original</span><span class="tag" style="right:12px">CLAHE</span>
+            </div>
+            <script>
+              const c=document.getElementById('cmp'), t=document.getElementById('top'),
+                    l=document.getElementById('line'), k=document.getElementById('knob');
+              let drag=false;
+              function set(x){{ const r=c.getBoundingClientRect(); let p=Math.min(Math.max((x-r.left)/r.width,0),1)*100;
+                t.style.clipPath=`inset(0 ${{100-p}}% 0 0)`; l.style.left=k.style.left=p+'%'; }}
+              c.addEventListener('pointerdown',e=>{{drag=true; set(e.clientX);}});
+              window.addEventListener('pointerup',()=>drag=false);
+              window.addEventListener('pointermove',e=>{{ if(drag) set(e.clientX); }});
+              let p=50, d=1, n=0; c.addEventListener('pointerdown',()=>clearInterval(iv)); const iv=setInterval(()=>{{ p+=d*1.2; if(p>68||p<32){{d*=-1;n++;}}
+                const r=c.getBoundingClientRect(); set(r.left+r.width*p/100); if(n>=3&&Math.abs(p-50)<1.3){{clearInterval(iv);}} }},16);
+            </script>""", height=470)
+
+        report_items.append(dict(label=k["label"], grade=grade, probs=probs, gray=k["gray"],
+                                 heat=engine.overlay(k["gray"], k["cam"], 0.4), severity=severity,
+                                 confidence_level=level))
+
+    # ------------------------------------------------------------ PDF report
+    if ss.get("pdf_key") != ss.an_key:
+        notes = {"crop": "The knee joint was cropped automatically from a larger image before grading.",
+                 "bilateral": "Two knees were found; each knee has its own page."}
+        check_note = notes.get(result["mode"], "")
+        if result["status"] == "warn":
+            check_note += " The image looks somewhat different from the training X-rays; interpret with caution."
+        if result["status"] == "reject":
+            check_note += " The image did not pass the knee X-ray check and was graded on request only."
+        ss.pdf_bytes = build_report(report_items, CLASSES, info["descriptions"],
+                                    html.unescape(source), PERF, check_note.strip())
+        ss.pdf_key = ss.an_key
+    st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
+    pc1, pc2 = st.columns([1, 2.2])
+    pc1.download_button("📄 Download PDF report", ss.pdf_bytes, file_name="knee_xray_report.pdf",
+                        mime="application/pdf", type="primary", width="stretch", key="dl_pdf")
+    pc2.markdown("<div class='muted' style='padding-top:8px'>For each knee: the AI result (grade, confidence, "
+                 "X-ray, Grad-CAM) plus a <b>care guide</b> for that grade: what it means, what to do, what to eat, "
+                 "exercise and what to avoid.</div>", unsafe_allow_html=True)
+    if fresh:
         st.toast("Analysis complete", icon="✅")
-    else:
-        probs, cam = ss.last_out
-    order = np.argsort(probs)[::-1]
-    grade, conf = str(int(order[0])), float(probs[order[0]])
-    colour = GRADE_COLOURS[grade]
-    tenths = int(round(1000 * conf))             # confidence in tenths of a percent, e.g. 945 -> 94.5%
-    headline = "Normal knee (no osteoarthritis)" if grade == "0" else f"{CLASSES[grade]} osteoarthritis"
-    level, lv_bg, lv_fg = (("High confidence", "#e7f6ea", "#1d7a2e") if conf >= 0.75 else
-                           ("Medium confidence", "#fff4e0", "#9a5b00") if conf >= 0.5 else
-                           ("Low confidence", "#fdeaea", "#b42323"))
 
-    scale = "".join(
-        f"<div class='seg{' on' if g == grade else ''}' style='color:{GRADE_COLOURS[g]};--pc:{GRADE_COLOURS[g]}88'>"
-        f"<div class='bar' style='background:{GRADE_COLOURS[g]}'></div><div class='lab'>KL {g} · {n}</div></div>"
-        for g, n in CLASSES.items())
+# ---------------------------------------------------------------- model performance
+if PERF:
+    T = PERF["test"]
+    NT = PERF["test_no_tta"]
+    cm = np.array(T["confusion"])
+    rowpct = cm / cm.sum(1, keepdims=True)
+    cells = ""
+    for r in range(5):
+        cells += f"<div class='cm-lab'>KL {r}</div>"
+        for c_ in range(5):
+            v = rowpct[r, c_]
+            bg = f"rgba(27,100,190,{0.08 + 0.92 * v:.2f})"
+            fg = "#fff" if v > 0.45 else "#191919"
+            cells += (f"<div class='cm-cell' style='background:{bg};color:{fg}' title='True KL {r}, predicted KL {c_}: "
+                      f"{cm[r, c_]} X-rays'><b>{cm[r, c_]}</b><span>{100 * v:.0f}%</span></div>")
+    head_row = "<div></div>" + "".join(f"<div class='cm-lab'>KL {c_}</div>" for c_ in range(5))
+    rel = "".join(
+        f"<div class='rel-row'><div class='rel-bin'>{b_['bin']}</div><div class='rel-bars'>"
+        f"<div class='rel-bar rb-conf' style='width:{100 * b_['conf']:.0f}%'><span>said {100 * b_['conf']:.0f}%</span></div>"
+        f"<div class='rel-bar rb-acc' style='width:{100 * b_['acc']:.0f}%'><span>right {100 * b_['acc']:.0f}%</span></div>"
+        f"</div><div class='rel-n'>{b_['n']}</div></div>" for b_ in T["reliability"])
+    recall = "".join(
+        f"<div class='prow'><div class='name'>KL {g} · {n}</div><div class='track'><div class='fill' "
+        f"style='width:{100 * T['per_class_recall'][int(g)]:.0f}%;background:{GRADE_COLOURS[g]}'></div></div>"
+        f"<div class='val'>{100 * T['per_class_recall'][int(g)]:.0f}%</div></div>" for g, n in CLASSES.items())
+
+    def delta(new, old, pct=True, lower_better=False):
+        d = (new - old) * (100 if pct else 1)
+        good = d < 0 if lower_better else d > 0
+        return f"<span class='delta {'up' if good else 'down'}'>{'+' if d > 0 else ''}{d:.1f}{' pts' if pct else ''}</span>" if pct else \
+               f"<span class='delta {'up' if good else 'down'}'>{'+' if d > 0 else ''}{d:.3f}</span>"
+
     st.markdown(f"""
-    <div class='result' style='border-top:6px solid {colour}'>
-      <div class='res-row'>
-        <div class='badge' style='background:{colour};color:{text_on(colour)};--pc:{colour}88'><div class='l'>KL</div><div class='n'>{grade}</div></div>
-        <div class='res-text'><div class='k'>Predicted grade · {source}</div>
-          <h2 style='color:{colour}'>{headline}</h2><p>{info['descriptions'][grade]}</p></div>
-        <div class='conf'><div class='muted'>Confidence</div><div class='v' title='{tenths / 10:.1f}%' aria-label='{tenths / 10:.1f}%'><span class='count' style='--target:{tenths // 10}'></span>.{tenths % 10}%</div>
-          <span class='c' style='background:{lv_bg};color:{lv_fg}'>{level}</span></div>
-      </div>
-      <div class='scale'>{scale}</div>
-    </div>""", unsafe_allow_html=True)
+<div class='why perf' id='perf'>
+<div class='eyebrow rv'>📈 Model performance</div>
+<h2 class='rv'>How good is the model?</h2>
+<p class='lead rv'>Measured once on <b>{T['n']:,} test X-rays</b> the model never saw during training.
+<b>QWK</b> (quadratic weighted kappa) is the main metric because KL grades are ordered: calling a KL 3 knee
+"KL 2" is a small mistake, calling it "KL 0" is a big one. 1.0 = perfect agreement with the radiologists' grades.</p>
+<div class='stats six'>
+<div class='stat'><div class='big'>{100 * T['accuracy']:.1f}%</div><div class='lbl'>Accuracy {delta(T['accuracy'], NT['accuracy'])}</div></div>
+<div class='stat'><div class='big'>{T['qwk']:.3f}</div><div class='lbl'>QWK {delta(T['qwk'], NT['qwk'], pct=False)}</div></div>
+<div class='stat'><div class='big'>{T['macro_f1']:.3f}</div><div class='lbl'>Macro F1 {delta(T['macro_f1'], NT['macro_f1'], pct=False)}</div></div>
+<div class='stat'><div class='big'>{T['mae']:.2f}</div><div class='lbl'>Mean error in grades {delta(T['mae'], NT['mae'], pct=False, lower_better=True)}</div></div>
+<div class='stat'><div class='big'>{100 * T['within_one']:.1f}%</div><div class='lbl'>Within ±1 grade</div></div>
+<div class='stat'><div class='big'>{100 * T['ece']:.1f}%</div><div class='lbl'>Calibration error (ECE, lower = better)</div></div>
+</div>
+<div class='muted rv'>Green/red numbers show the change from adding <b>test-time augmentation</b> (averaging the X-ray and its mirror image).
+Temperature scaling (T = {PERF['temperature']:.2f}) was fitted on the validation set only.</div>
+<div class='perf-grid'>
+<div class='card'><h4>Confusion matrix <span class='muted'>(rows = radiologist's grade, columns = model)</span></h4>
+<div class='cm'>{head_row}{cells}</div>
+<div class='muted' style='margin-top:10px'>Darker = more X-rays. Most mistakes sit right next to the diagonal, i.e. one grade off.</div></div>
+<div class='card'><h4>Does the confidence mean what it says?</h4>
+<div class='muted' style='margin-bottom:8px'>For each confidence range: how confident the model <b>said</b> it was vs how often it was <b>right</b>.</div>
+{rel}
+<div class='legend'><span><i style='background:#84b9f3'></i>Stated confidence</span><span><i style='background:#1b64be'></i>Actual accuracy</span><span class='muted'>right column = number of X-rays</span></div></div>
+<div class='card'><h4>How often each grade is caught (recall)</h4>{recall}
+<div class='muted' style='margin-top:8px'>KL 1 ("doubtful") is the hardest grade, for radiologists too.</div></div>
+</div>
+</div>""", unsafe_allow_html=True)
 
-    if check == "warn":
-        st.warning("This X-ray looks somewhat different from the knee X-rays the model was trained on "
-                   "(different view, crop, zoom or image quality), so treat this grade with extra caution.")
-    second = str(int(order[1]))
-    if conf < 0.5 or probs[order[1]] > 0.3:
-        st.warning(f"The model is between **KL {grade} ({CLASSES[grade]})** and **KL {second} ({CLASSES[second]})** "
-                   f"({100*conf:.0f}% vs {100*probs[order[1]]:.0f}%). Borderline cases like this should be reviewed by a specialist.")
-    if ss.sample is not None and uploaded is None:
-        ok = ss.sample == grade
-        st.markdown(f"<div class='muted'>{'✅' if ok else '❌'} Ground truth for this sample is <b>KL {ss.sample}</b>"
-                    f"{' (correct)' if ok else ''}.</div>", unsafe_allow_html=True)
-
-    t1, t2, t3 = st.tabs(["🔥 Grad-CAM explanation", "📊 Grade probabilities", "🩻 Original vs enhanced"])
-    with t1:
-        a, b, c = st.columns([1, 1, 0.9], gap="large")
-        with c:
-            alpha = st.slider("Heatmap strength", 0.0, 0.8, 0.4, 0.05)
-            st.markdown("""<div class='card'><h4>How to read this</h4>
-              <div class='step'><div class='num' style='background:#fdeaea;color:#b42323'>●</div><div>
-                <div class='t'>Red / yellow</div><div class='d'>Regions that pushed the model most towards this grade.</div></div></div>
-              <div class='step' style='margin-bottom:0'><div class='num'>●</div><div>
-                <div class='t'>Blue</div><div class='d'>Regions that had little influence.</div></div></div>
-              <div class='muted' style='margin-top:12px'>A trustworthy prediction focuses on the
-                <b>joint space</b> and bone margins, where narrowing and osteophytes appear.</div></div>""",
-                        unsafe_allow_html=True)
-        heat = overlay(gray, cam, alpha)
-        a.image(gray, caption="Enhanced X-ray (model input)", width="stretch", clamp=True)
-        b.image(heat, caption="Grad-CAM heatmap", width="stretch")
-        c.download_button("⬇️ Download heatmap", to_png(heat), file_name=f"gradcam_KL{grade}.png",
-                          mime="image/png", width="stretch")
-    with t3:
-        def b64(img):
-            return base64.b64encode(cv2.imencode(".png", img)[1].tobytes()).decode()
-        st.markdown("<div class='muted' style='margin-bottom:8px'>Drag the handle to compare the original X-ray "
-                    "with the CLAHE-enhanced version the model sees.</div>", unsafe_allow_html=True)
-        components.html(f"""
-        <style>
-          .cmp {{ position:relative; width:440px; max-width:100%; aspect-ratio:1; border-radius:14px; overflow:hidden;
-                 user-select:none; cursor:ew-resize; box-shadow:0 6px 20px rgba(16,24,40,.12); font-family:sans-serif; }}
-          .cmp img {{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; }}
-          .cmp .top {{ clip-path: inset(0 50% 0 0); }}
-          .cmp .line {{ position:absolute; top:0; bottom:0; left:50%; width:3px; background:#fff; transform:translateX(-50%); }}
-          .cmp .knob {{ position:absolute; top:50%; left:50%; width:42px; height:42px; border-radius:50%; background:#fff;
-                 transform:translate(-50%,-50%); box-shadow:0 2px 10px rgba(0,0,0,.3); display:flex; align-items:center;
-                 justify-content:center; color:#1b64be; font-weight:700; font-size:16px; }}
-          .cmp .tag {{ position:absolute; top:12px; padding:4px 10px; border-radius:999px; background:rgba(0,0,0,.55);
-                 color:#fff; font-size:12px; }}
-        </style>
-        <div class="cmp" id="cmp">
-          <img src="data:image/png;base64,{b64(gray)}">
-          <img class="top" id="top" src="data:image/png;base64,{b64(original)}">
-          <div class="line" id="line"></div><div class="knob" id="knob">⇆</div>
-          <span class="tag" style="left:12px">Original</span><span class="tag" style="right:12px">CLAHE</span>
-        </div>
-        <script>
-          const c=document.getElementById('cmp'), t=document.getElementById('top'),
-                l=document.getElementById('line'), k=document.getElementById('knob');
-          let drag=false;
-          function set(x){{ const r=c.getBoundingClientRect(); let p=Math.min(Math.max((x-r.left)/r.width,0),1)*100;
-            t.style.clipPath=`inset(0 ${{100-p}}% 0 0)`; l.style.left=k.style.left=p+'%'; }}
-          c.addEventListener('pointerdown',e=>{{drag=true; set(e.clientX);}});
-          window.addEventListener('pointerup',()=>drag=false);
-          window.addEventListener('pointermove',e=>{{ if(drag) set(e.clientX); }});
-          // small intro animation so users notice it is draggable
-          let p=50, d=1, n=0; c.addEventListener('pointerdown',()=>clearInterval(iv)); const iv=setInterval(()=>{{ p+=d*1.2; if(p>68||p<32){{d*=-1;n++;}}
-            const r=c.getBoundingClientRect(); set(r.left+r.width*p/100); if(n>=3&&Math.abs(p-50)<1.3){{clearInterval(iv);}} }},16);
-        </script>""", height=470)
-    with t2:
-        rows = "".join(
-            f"<div class='prow{' top' if g == grade else ''}'><div class='name'>KL {g} · {n}</div>"
-            f"<div class='track'><div class='fill' style='width:{max(100*probs[int(g)],0.5):.1f}%;background:{GRADE_COLOURS[g]}'></div></div>"
-            f"<div class='val'>{100*probs[int(g)]:.1f}%</div></div>" for g, n in CLASSES.items())
-        st.markdown(f"<div class='card'>{rows}<div class='muted' style='margin-top:10px'>"
-                    "Probabilities from the softmax output; they add up to 100%.</div></div>", unsafe_allow_html=True)
 # ---------------------------------------------------------------- why this project
 st.markdown("""
 <div class='why' id='why'>
