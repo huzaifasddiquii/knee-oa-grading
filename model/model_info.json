@@ -1,0 +1,25 @@
+{
+  "model_name": "DenseNet121",
+  "img_size": 224,
+  "clahe": {
+    "clip_limit": 2.0,
+    "tile_grid": [
+      8,
+      8
+    ]
+  },
+  "classes": {
+    "0": "Normal",
+    "1": "Doubtful",
+    "2": "Minimal",
+    "3": "Moderate",
+    "4": "Severe"
+  },
+  "descriptions": {
+    "0": "No radiographic signs of osteoarthritis.",
+    "1": "Doubtful joint space narrowing and possible small osteophyte.",
+    "2": "Definite osteophytes and possible joint space narrowing.",
+    "3": "Multiple osteophytes, definite joint space narrowing and some sclerosis.",
+    "4": "Large osteophytes, marked joint space narrowing and bone deformity."
+  }
+}

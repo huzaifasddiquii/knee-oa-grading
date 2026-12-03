@@ -1,0 +1,4 @@
+Copy these two files from the Kaggle "Step 4 - GradCAM" notebook output (folder app_model/) into this folder:
+  - knee_oa_weights_fp16.npz
+  - model_info.json
+(knee_oa_model.json is not needed by the app.)
