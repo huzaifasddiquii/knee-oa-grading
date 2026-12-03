@@ -195,6 +195,45 @@ div[data-testid="stFileUploader"] section { border-radius: 14px; border: 2px das
   animation: orb 22s ease-in-out infinite; }
 @keyframes orb { 0%,100% { transform: translate(0,0); } 50% { transform: translate(60px,-40px); } }
 
+/* ---------- why this project ---------- */
+.why { margin-top: 34px; scroll-margin-top: 70px; }
+.eyebrow { font-size: .78rem; letter-spacing: .14em; font-weight: 700; color: #1b64be; text-transform: uppercase; }
+.why h2 { font-size: 1.9rem; font-weight: 800; margin: 4px 0 10px 0; padding: 0; color: #191919; }
+.why .lead { font-size: 1.05rem; color: #333; line-height: 1.7; max-width: 980px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 20px 0; }
+.stat { background: #fff; border: 1px solid #e6e9ef; border-radius: 16px; padding: 18px 20px;
+        box-shadow: 0 2px 10px rgba(16,24,40,.04); transition: transform .25s ease, box-shadow .25s ease; }
+.stat:hover { transform: translateY(-4px); box-shadow: 0 12px 28px rgba(16,24,40,.10); }
+.stat .big { font-size: 2.1rem; font-weight: 800; color: #1b64be; line-height: 1.1; }
+.stat .cnt { animation: count 1.8s cubic-bezier(.2,.8,.2,1) .3s forwards; counter-reset: n var(--num); }
+.stat .cnt::before { content: counter(n); }
+.stat .lbl { color: #555; font-size: .9rem; margin-top: 4px; }
+.flow { display: flex; align-items: stretch; gap: 0; margin: 8px 0 22px 0; flex-wrap: wrap; }
+.fstep { flex: 1 1 150px; background: #fff; border: 1px solid #e6e9ef; border-radius: 14px; padding: 14px;
+         text-align: center; font-weight: 600; color: #191919; }
+.fstep .ic { font-size: 1.6rem; display: block; margin-bottom: 4px; }
+.fstep small { display: block; font-weight: 400; color: #666; margin-top: 2px; }
+.farrow { flex: 0 0 34px; display: flex; align-items: center; justify-content: center; color: #338ced;
+          font-size: 1.4rem; animation: nudge 1.6s ease-in-out infinite; }
+@keyframes nudge { 0%,100% { transform: translateX(-3px); opacity: .5; } 50% { transform: translateX(3px); opacity: 1; } }
+.versus { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.vcard { border-radius: 16px; padding: 20px 22px; border: 1px solid; transition: transform .25s ease; }
+.vcard:hover { transform: translateY(-4px); }
+.vcard h4 { margin: 0 0 10px 0; font-size: 1.1rem; }
+.vcard ul { margin: 0; padding-left: 18px; } .vcard li { margin: 7px 0; color: #333; }
+.vgood { background: #f1faf3; border-color: #bfe5c8; } .vgood h4 { color: #1d7a2e; }
+.vbad  { background: #fdf3f3; border-color: #f3c7c7; } .vbad h4  { color: #b42323; }
+.src { font-size: .78rem; color: #888; margin-top: 12px; }
+.rv { animation: fadeUp .7s ease both; }
+@supports (animation-timeline: view()) {
+  .rv { animation: fadeUp linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+}
+.fstep, .stat, .vcard { animation: fadeUp .7s ease both; }
+@supports (animation-timeline: view()) {
+  .fstep, .stat, .vcard { animation: fadeUp linear both; animation-timeline: view(); animation-range: entry 5% entry 55%; }
+}
+@media (max-width: 900px) { .stats, .versus { grid-template-columns: 1fr; } .farrow { transform: rotate(90deg); flex-basis: 100%; } }
+
 /* ---------- animations ---------- */
 @keyframes fadeUp   { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes gradient { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
@@ -312,6 +351,7 @@ st.markdown(f"""
     <span class='chip'>🎯 QWK <b>0.842</b></span>
     <span class='chip'>✨ CLAHE enhancement</span>
     <span class='chip'>🔥 Explainable AI</span>
+    <a class='chip' href='#why' target='_self' style='text-decoration:none'>💡 Why this matters ↓</a>
   </div>
 </div>""", unsafe_allow_html=True)
 
@@ -467,5 +507,51 @@ else:
             f"<div class='val'>{100*probs[int(g)]:.1f}%</div></div>" for g, n in CLASSES.items())
         st.markdown(f"<div class='card'>{rows}<div class='muted' style='margin-top:10px'>"
                     "Probabilities from the softmax output; they add up to 100%.</div></div>", unsafe_allow_html=True)
+# ---------------------------------------------------------------- why this project
+st.markdown("""
+<div class='why' id='why'>
+<div class='eyebrow rv'>💡 Why we chose this problem</div>
+<h2 class='rv'>A common disease where the right grade decides the right treatment</h2>
+<p class='lead rv'>Knee osteoarthritis is one of the most common reasons older adults live with joint pain, stiffness and
+difficulty walking, and the number of patients keeps rising as people live longer. Doctors decide the treatment
+from the <b>KL grade</b> seen on the X-ray, but grading by eye is slow and two specialists often disagree on
+neighbouring grades, especially in the early stages. A fast, consistent and explainable second opinion can help
+every patient get the <b>right grade, and with it the right treatment, at the right time</b>.</p>
+<div class='stats'>
+<div class='stat'><div class='big'><span class='cnt' style='--target:595'></span>M</div>
+<div class='lbl'>people worldwide had osteoarthritis in 2020, about 1 in 13 people</div></div>
+<div class='stat'><div class='big'>#1</div>
+<div class='lbl'>The knee is the most commonly affected joint</div></div>
+<div class='stat'><div class='big'>+<span class='cnt' style='--target:75'></span>%</div>
+<div class='lbl'>projected rise in knee osteoarthritis cases by 2050 (vs 2020)</div></div>
+</div>
+<div class='flow'>
+<div class='fstep'><span class='ic'>🩻</span>Knee X-ray<small>taken at the clinic</small></div>
+<div class='farrow'>➜</div>
+<div class='fstep'><span class='ic'>🎯</span>Correct KL grade<small>consistent &amp; explainable</small></div>
+<div class='farrow'>➜</div>
+<div class='fstep'><span class='ic'>💊</span>Right treatment<small>matched to the stage</small></div>
+<div class='farrow'>➜</div>
+<div class='fstep'><span class='ic'>🚶</span>Better mobility<small>less pain, slower damage</small></div>
+</div>
+<div class='versus'>
+<div class='vcard vgood'><h4>✅ Benefits of a correct grade</h4><ul>
+<li><b>Early grades (1–2):</b> exercise, weight control and physiotherapy can start early and slow the disease.</li>
+<li><b>Moderate grade (3):</b> pain medicines, injections or knee braces are planned at the right time.</li>
+<li><b>Severe grade (4):</b> surgery such as knee replacement can be considered without delay.</li>
+<li>Progress can be <b>tracked</b> by comparing grades across follow-up X-rays.</li>
+</ul></div>
+<div class='vcard vbad'><h4>❌ Harm of a wrong grade</h4><ul>
+<li><b>Under-grading:</b> the disease looks milder than it is, treatment is delayed and joint damage keeps growing.</li>
+<li><b>Over-grading:</b> needless worry, extra cost and stronger medicines or procedures than required.</li>
+<li><b>Inconsistent grading</b> between doctors makes follow-up comparisons unreliable.</li>
+<li>Missing the early stage loses the window where <b>simple lifestyle changes</b> help the most.</li>
+</ul></div>
+</div>
+<div class='src'>Figures: GBD 2021 Osteoarthritis Collaborators, <i>The Lancet Rheumatology</i> (2023).
+Treatment examples are general; the final decision always rests with a doctor.</div>
+</div>
+""", unsafe_allow_html=True)
+
 st.markdown("<div class='foot'>⚠️ Research prototype for decision support only. "
             "It does not replace a diagnosis by a qualified doctor.</div>", unsafe_allow_html=True)
