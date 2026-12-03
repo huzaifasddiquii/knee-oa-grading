@@ -170,6 +170,31 @@ html, body, [class*="css"], .stMarkdown, .stButton button { font-family: 'Inter'
 .foot { text-align: center; color: #888; font-size: .85rem; margin-top: 26px; }
 div[data-testid="stFileUploader"] section { border-radius: 14px; border: 2px dashed #b6d5f8; background: #f7fbff; }
 .stTabs [data-baseweb="tab"] { font-weight: 600; }
+/* ---------- animated knee / X-ray background ---------- */
+[data-testid="stAppViewContainer"] {
+  background: radial-gradient(1200px 600px at 85% -10%, #dcebfc 0%, transparent 60%),
+              radial-gradient(900px 500px at -10% 110%, #e3f0ff 0%, transparent 55%),
+              linear-gradient(180deg, #f6f9fe 0%, #eef4fb 100%) !important; }
+[data-testid="stHeader"] { background: transparent !important; }
+[data-testid="stMain"], .main { background: transparent !important; position: relative; z-index: 1; }
+.kbg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+[data-testid="stElementContainer"]:has(.kbg), .element-container:has(.kbg) { position: absolute; height: 0; margin: 0; }
+.kbg .grid { position: absolute; inset: -40px; opacity: .55;
+  background-image: radial-gradient(#c9dcf3 1.2px, transparent 1.2px); background-size: 26px 26px;
+  animation: gridmove 40s linear infinite; }
+@keyframes gridmove { to { transform: translate(26px, 26px); } }
+.kbg .knee { position: absolute; background: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 210' fill='none' stroke='%231b64be' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M46 0 L46 66 C46 82 26 86 22 99 C18 112 30 121 43 117 C51 114 55 109 60 109 C65 109 69 114 77 117 C90 121 102 112 98 99 C94 86 74 82 74 66 L74 0'/%3E%3Cpath d='M52 20 L52 60 M68 20 L68 60' stroke-opacity='.45'/%3E%3Cpath d='M22 131 C36 126 48 129 60 127 C72 129 84 126 98 131 C101 139 93 146 80 149 L79 210'/%3E%3Cpath d='M22 131 C19 139 27 146 40 149 L41 210'/%3E%3Cpath d='M55 126 L60 119 L65 126' stroke-opacity='.6'/%3E%3Cpath d='M86 152 C92 160 92 190 90 210' stroke-opacity='.5'/%3E%3Cpath d='M24 122 L96 122' stroke-dasharray='3 5' stroke-opacity='.5'/%3E%3C/svg%3E") center/contain no-repeat;
+  animation: drift var(--d) ease-in-out infinite; opacity: var(--o); }
+@keyframes drift { 0%,100% { transform: translate(0,0) rotate(var(--r)); }
+                   50% { transform: translate(var(--x), -26px) rotate(calc(var(--r) + 6deg)); } }
+.kbg .scan { position: absolute; left: 0; right: 0; height: 120px; top: -140px;
+  background: linear-gradient(180deg, transparent, rgba(51,140,237,.10) 45%, rgba(51,140,237,.28) 50%, rgba(51,140,237,.10) 55%, transparent);
+  animation: scan 9s cubic-bezier(.45,0,.55,1) infinite; }
+@keyframes scan { 0% { top: -140px; } 60%,100% { top: 110%; } }
+.kbg .orb { position: absolute; border-radius: 50%; filter: blur(40px); opacity: .45;
+  animation: orb 22s ease-in-out infinite; }
+@keyframes orb { 0%,100% { transform: translate(0,0); } 50% { transform: translate(60px,-40px); } }
+
 /* ---------- animations ---------- */
 @keyframes fadeUp   { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 @keyframes gradient { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
@@ -227,6 +252,8 @@ div[data-testid="stFileUploader"] section:hover { border-color: #338ced; backgro
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 """, unsafe_allow_html=True)
+
+st.markdown("<div class='kbg'><div class='grid'></div><div class='orb' style='width:420px;height:420px;left:60%;top:10%;background:#b6d5f8'></div><div class='orb' style='width:360px;height:360px;left:10%;top:55%;background:#cce3fd;animation-delay:-9s'></div><div class='knee' style='left:24%;top:58%;width:230px;height:402px;--r:-12deg;--d:26s;--o:.16;--x:30px'></div><div class='knee' style='left:80%;top:8%;width:260px;height:455px;--r:14deg;--d:32s;--o:.14;--x:-30px'></div><div class='knee' style='left:70%;top:66%;width:190px;height:332px;--r:-6deg;--d:24s;--o:.14;--x:24px'></div><div class='knee' style='left:38%;top:-6%;width:150px;height:262px;--r:20deg;--d:28s;--o:.12;--x:-20px'></div><div class='knee' style='left:52%;top:78%;width:170px;height:297px;--r:8deg;--d:30s;--o:.13;--x:26px'></div><div class='knee' style='left:90%;top:44%;width:140px;height:245px;--r:-18deg;--d:22s;--o:.13;--x:-24px'></div><div class='scan'></div></div>", unsafe_allow_html=True)
 
 model, parts, info = load_model()
 CLASSES = info["classes"]
