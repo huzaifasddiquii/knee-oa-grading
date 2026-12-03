@@ -265,9 +265,11 @@ This is an **academic research prototype** and is **not a medical device**. Pred
 
 ---
 
-## 👩‍🎓 Author
+## 👨‍💻 Author
 
-**Aqsa Abdul Hannan Chougle**, MSc Data Science
-Project guide: **Ms. Priyanka Mahadik**
+**Huzaifa Siddiqui**, AIML Engineer
+
+[![GitHub](https://img.shields.io/badge/GitHub-huzaifasddiquii-181717?logo=github)](https://github.com/huzaifasddiquii)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Huzaifa%20Siddiqui-0A66C2?logo=linkedin)](https://www.linkedin.com/in/huzaifa-siddiqui-393b08247)
 
 <sub>Dataset credit: Shashwat Tiwari (Kaggle) / Osteoarthritis Initiative (OAI).</sub>
