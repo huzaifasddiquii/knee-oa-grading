@@ -84,3 +84,17 @@ div[data-testid="stFileUploader"] button * { color: #e6edf7 !important; }
 [data-testid="stFullScreenFrame"]:has(button[aria-label^="Close fullscreen"]) [data-testid="stElementToolbar"] * { background-color: #070d18 !important; }
 [data-testid="stFullScreenFrame"]:has(button[aria-label^="Close fullscreen"]) [data-testid="stElementToolbar"] button[aria-label^="Close fullscreen"] { background-color: #1b64be !important; }
 [data-testid="stFullScreenFrame"]:has(button[aria-label^="Close fullscreen"]) [data-testid="stElementToolbar"] button[aria-label^="Close fullscreen"] * { background-color: transparent !important; }
+/* uploaded file chip */
+[data-testid="stFileUploaderFile"], [data-testid="stFileChip"] { background: #13213a !important; border: 1px solid #2b4a77 !important; }
+[data-testid="stFileUploaderFile"] *, [data-testid="stFileChip"] * { color: #dce6f4 !important; background-color: transparent !important; }
+[data-testid="stFileUploaderFileName"] { color: #e6edf7 !important; }
+/* "Analysing the X-ray..." status box and all expanders */
+[data-testid="stExpander"] details, [data-testid="stExpander"] summary, [data-testid="stExpanderDetails"] {
+  background: #0f1a2c !important; color: #e6edf7 !important; border-color: #22324d !important; }
+[data-testid="stExpander"] summary *, [data-testid="stExpanderDetails"] * { color: #e6edf7 !important; }
+[data-testid="stExpander"] summary:hover * { color: #9ccaff !important; }
+.heat-dot { box-shadow: 0 0 0 3px rgba(255,255,255,.15), 0 3px 10px rgba(0,0,0,.4) !important; }
+[data-testid="stSliderTickBarMin"], [data-testid="stSliderTickBarMax"], [data-testid="stSliderTickBar"] * { color: #a9b9cf !important; }
+[data-testid="stSliderThumbValue"], [data-testid="stSliderThumbValue"] * { color: #6fb1ff !important; }
+.step .num.heat-red  { background: linear-gradient(135deg, #e53935, #fb8c00 55%, #fdd835) !important; }
+.step .num.heat-blue { background: linear-gradient(135deg, #1a237e, #1e88e5 60%, #4fc3f7) !important; }

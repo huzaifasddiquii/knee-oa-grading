@@ -232,6 +232,9 @@ elif result is not None:
         a.image(full, caption="Where the app looked", width="stretch")
         msg = ("Two knees were found in this X-ray, so each one is analysed <b>separately</b> below. "
                "In radiology the patient's <b>right</b> knee is usually shown on the <b>left</b> of the image."
+               + (" <br><br>⚠️ One picture looks less like a standard front view. If it is a <b>side (lateral) view</b> of "
+                  "the same knee, trust the front-view grade more: the model was trained on front (AP) X-rays only."
+                  if any(k.get("status") == "warn" for k in knees) else "")
                if multi else
                "The upload was larger than a knee close-up, so the app <b>automatically cropped</b> the knee joint "
                "(blue box) before grading, the same framing the model was trained on.")
@@ -243,6 +246,8 @@ elif result is not None:
         fx = []
         if "compressed" in fixes:
             fx.append("it was <b>heavily compressed</b> (a blocky JPEG, as from WhatsApp or a website), so the blocks were smoothed out")
+        if "coloured" in fixes:
+            fx.append("it was <b>shown in colour</b> (a green / blue tinted X-ray), so it was converted to black and white")
         if "inverted" in fixes:
             fx.append("it was a <b>negative</b> (bones dark, background bright), so the colours were flipped back")
         st.markdown("<div class='card'><h4>🛠️ Image cleaned up automatically</h4><div class='muted' style='font-size:1rem'>"
@@ -382,9 +387,9 @@ elif result is not None:
             with c:
                 alpha = st.slider("Heatmap strength", 0.0, 0.8, 0.4, 0.05, key=f"alpha_{i}")
                 st.markdown("""<div class='card'><h4>How to read this</h4>
-                  <div class='step'><div class='num' style='background:#fdeaea;color:#b42323'>●</div><div>
+                  <div class='step'><div class='num heat-dot heat-red'></div><div>
                     <div class='t'>Red / yellow</div><div class='d'>Regions that pushed the model most towards this grade.</div></div></div>
-                  <div class='step' style='margin-bottom:0'><div class='num'>●</div><div>
+                  <div class='step' style='margin-bottom:0'><div class='num heat-dot heat-blue'></div><div>
                     <div class='t'>Blue</div><div class='d'>Regions that had little influence.</div></div></div>
                   <div class='muted' style='margin-top:12px'>A trustworthy prediction focuses on the
                     <b>joint space</b> and bone margins, where narrowing and osteophytes appear.</div></div>""",

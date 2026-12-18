@@ -229,3 +229,6 @@ button[aria-label^="Close fullscreen"] svg { width: 26px !important; height: 26p
 button[aria-label^="Close fullscreen"]:hover { background: #0e3d7e !important; }
 /* while an image is in fullscreen, lift the page above Streamlit's top bar so the close button can be clicked */
 .stMain:has(button[aria-label^="Close fullscreen"]), [data-testid="stMain"]:has(button[aria-label^="Close fullscreen"]) { z-index: 1000000 !important; }
+.heat-dot { box-shadow: 0 0 0 3px rgba(255,255,255,.6), 0 3px 10px rgba(0,0,0,.2); }
+.step .num.heat-red  { background: linear-gradient(135deg, #e53935, #fb8c00 55%, #fdd835) !important; }
+.step .num.heat-blue { background: linear-gradient(135deg, #1a237e, #1e88e5 60%, #4fc3f7) !important; }

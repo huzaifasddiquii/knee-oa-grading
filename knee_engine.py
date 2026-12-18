@@ -218,6 +218,21 @@ class KneeEngine:
                 best = (*fine[i], float(fs[i]))
         return best
 
+    @staticmethod
+    def split_column(g):
+        """Where to cut a wide picture into two: a divider line between two X-ray panels if there is one
+        (a bright or dark vertical strip in the middle part), otherwise the middle."""
+        h, w = g.shape
+        col = cv2.GaussianBlur(g.astype(np.float32).mean(0)[None], (1, 3), 0)[0]
+        lo, hi = int(w * 0.35), int(w * 0.65)
+        best, best_d = w // 2, 0.0
+        for x in range(lo, hi):
+            side = np.r_[col[max(0, x - 14):max(0, x - 5)], col[x + 6:x + 15]].mean()
+            d = abs(col[x] - side)
+            if d > best_d and g[:, x].std() < 40:
+                best, best_d = x, d
+        return best if best_d > 35 else w // 2
+
     def locate_knees(self, gray):
         """Find the knee(s) in an upload.
         Returns dict(mode, knees=[dict(box=(x, y, w, h), score, status, label)], whole_score).
@@ -231,16 +246,22 @@ class KneeEngine:
         # next to each other can look knee-like as a whole. Accepted only if BOTH halves contain a knee
         # that looks more knee-like than the whole picture.
         if w / h >= 1.15:
-            halves = [(0, g[:, : w // 2]), (w // 2, g[:, w // 2:])]
+            cut = self.split_column(g)
+            halves = [(0, g[:, :cut]), (cut, g[:, cut:])]
             found = []
             for hx, half in halves:
                 best = self._best_square(half)
-                if best is not None and self.status_of(best[3]) == "ok":
-                    found.append(dict(box=(x0 + hx + best[0], y0 + best[1], best[2], best[2]), score=best[3], status="ok"))
-            if len(found) == 2 and (self.status_of(whole) != "ok" or max(f["score"] for f in found) < whole):
-                found[0]["label"] = "Knee on the left of the image"
-                found[1]["label"] = "Knee on the right of the image"
-                return dict(mode="bilateral", whole_score=whole, knees=found)
+                if best is not None and self.status_of(best[3]) != "reject":
+                    found.append(dict(box=(x0 + hx + best[0], y0 + best[1], best[2], best[2]), score=best[3],
+                                      status=self.status_of(best[3])))
+            if len(found) == 2:
+                both_ok = all(f["status"] == "ok" for f in found)
+                clear = (both_ok and (self.status_of(whole) != "ok" or max(f["score"] for f in found) < whole)) or \
+                        (not both_ok and self.status_of(whole) != "ok" and max(f["score"] for f in found) < whole - 2)
+                if clear:
+                    found[0]["label"] = "Knee on the left of the image"
+                    found[1]["label"] = "Knee on the right of the image"
+                    return dict(mode="bilateral", whole_score=whole, knees=found)
 
         if square_ish and self.status_of(whole) == "ok":
             return dict(mode="single", whole_score=whole,
@@ -350,20 +371,21 @@ class KneeEngine:
         replaced knees carry implant (kind, side) and outlined instead of probs.
         status: "ok", "warn" or "reject". With force=True a rejected image is graded as a whole."""
         gray, sat = self.decode(file_bytes)
+        # Colour is NOT a reason to refuse: X-rays are often shown green, blue or sepia (screens, phone photos,
+        # websites). The picture is graded in grey; only the knee check decides whether it is a knee X-ray.
         colour_pic = sat > COLOUR_LIMIT
-        if colour_pic and not force:
-            return dict(status="reject", reason="it is a <b>colour picture</b>, while X-rays are black and white",
-                        mode="reject", whole_score=None, knees=[], gray=gray)
-        notes = []
-        if not colour_pic:
-            gray, notes = self.clean_up(gray)
-        loc = None if colour_pic else self.find_replacements(gray)
+        gray, notes = self.clean_up(gray)
+        if sat > 0.08:
+            notes.append("coloured")
+        loc = self.find_replacements(gray)
         if loc is None:
             loc = self.locate_knees(gray)
         if loc["mode"] == "reject":
             if not force:
+                why = ("it is a <b>colour picture</b> whose shapes do not look like a knee X-ray" if colour_pic else
+                       "its patterns are very different from the <b>knee X-rays the model was trained on</b>")
                 return dict(status="reject", mode="reject", whole_score=loc["whole_score"], knees=[], gray=gray,
-                            reason="its patterns are very different from the <b>knee X-rays the model was trained on</b>", fixes=notes)
+                            reason=why, fixes=notes)
             g, x0, y0 = self.trim_borders(gray)
             loc["knees"] = [dict(box=(x0, y0, g.shape[1], g.shape[0]), score=loc["whole_score"],
                                  status="reject", label="Whole image (forced)")]
@@ -378,9 +400,6 @@ class KneeEngine:
             k["gray"], rgb = self.model_input(crop)
             k["probs"], k["cam"] = self.predict(rgb)
             k["jsw"] = joint_space.measure(k["gray"])
-        if colour_pic:                       # graded only because the user forced it
-            for k in loc["knees"]:
-                k["status"] = "reject"
         worst = "ok" if all(k["status"] == "ok" for k in loc["knees"]) else (
             "reject" if any(k["status"] == "reject" for k in loc["knees"]) else "warn")
         return dict(status=worst, reason="", gray=gray, fixes=notes, **loc)
