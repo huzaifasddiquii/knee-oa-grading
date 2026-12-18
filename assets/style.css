@@ -153,6 +153,7 @@ div[data-testid="stFileUploader"] section { border-radius: 14px; border: 2px das
 .rel-bars { flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .rel-bar { height: 13px; border-radius: 6px; position: relative; transform-origin: left; animation: grow 1s cubic-bezier(.2,.8,.2,1) both; }
 .rel-bar span { position: absolute; left: 6px; top: -1px; font-size: .68rem; color: #fff; white-space: nowrap; }
+.rel-bar.rb-conf span { color: #0e3d7e; font-weight: 600; }
 .rel-bar.rb-conf { background: #84b9f3; } .rel-bar.rb-acc { background: #1b64be; }
 .rel-n { flex: 0 0 34px; text-align: right; font-size: .75rem; color: #888; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: .8rem; color: #444; }
@@ -220,3 +221,11 @@ div[data-testid="stFileUploader"] section:hover { border-color: #338ced; backgro
 [data-testid="stImage"] img:hover { transform: scale(1.02); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .hero a, .hero a * { color: #fff !important; text-decoration: none; }
+/* image fullscreen: a big, clear close button */
+button[aria-label^="Close fullscreen"] { width: 46px !important; height: 46px !important; border-radius: 50% !important;
+  background: #1b64be !important; color: #fff !important; opacity: 1 !important; box-shadow: 0 6px 18px rgba(0,0,0,.35) !important;
+  }
+button[aria-label^="Close fullscreen"] svg { width: 26px !important; height: 26px !important; fill: #fff !important; color: #fff !important; }
+button[aria-label^="Close fullscreen"]:hover { background: #0e3d7e !important; }
+/* while an image is in fullscreen, lift the page above Streamlit's top bar so the close button can be clicked */
+.stMain:has(button[aria-label^="Close fullscreen"]), [data-testid="stMain"]:has(button[aria-label^="Close fullscreen"]) { z-index: 1000000 !important; }
