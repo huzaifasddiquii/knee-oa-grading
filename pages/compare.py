@@ -12,7 +12,7 @@ import streamlit as st
 import joint_space
 from knee_engine import APP_DIR
 from report import build_comparison_report
-from shared import GRADE_COLOURS, IMPLANT_COLOUR, STYLE, knee_side_for, load_engine, text_on
+from shared import GRADE_COLOURS, IMPLANT_COLOUR, STYLE, knee_side_for, load_engine, text_on, theme_toggle
 
 st.set_page_config(page_title="Follow-up comparison · Knee OA Grading", page_icon="📈", layout="wide")
 st.markdown(f"<style>{STYLE}</style>", unsafe_allow_html=True)
@@ -36,6 +36,7 @@ ss = st.session_state
 ss.setdefault("cmp_example", None)
 ss.setdefault("cmp_key", 0)
 
+theme_toggle()
 st.page_link("app.py", label="← Back to single X-ray grading", icon="🦴")
 st.markdown("""
 <div class='hero' style='padding:24px 32px'>

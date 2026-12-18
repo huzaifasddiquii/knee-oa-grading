@@ -107,6 +107,37 @@ class KneeEngine:
             return gray, 0, 0
         return gray[r[0]:r[-1] + 1, c[0]:c[-1] + 1], int(c[0]), int(r[0])
 
+    # ------------------------------------------------------------ internet-photo clean-up
+    @staticmethod
+    def blockiness(gray):
+        """How strongly the 8x8 JPEG blocks show (about 1.0 = none, above 1.45 = heavy compression)."""
+        g = gray.astype(np.float32)
+        dx, dy = np.abs(np.diff(g, axis=1)), np.abs(np.diff(g, axis=0))
+        return float((dx[:, 7::8].mean() + dy[7::8, :].mean()) / 2 / ((dx.mean() + dy.mean()) / 2 + 1e-6))
+
+    @staticmethod
+    def border_glow(gray):
+        """Border brightness minus the median brightness: X-rays have dark borders, negatives bright ones."""
+        g = cv2.resize(gray, (224, 224), interpolation=cv2.INTER_AREA).astype(np.float32)
+        b = 11
+        ring = np.concatenate([g[:b].ravel(), g[-b:].ravel(), g[:, :b].ravel(), g[:, -b:].ravel()])
+        return float(ring.mean() - np.median(g))
+
+    def clean_up(self, gray):
+        """Fixes two common problems of X-rays downloaded from the internet or sent on WhatsApp:
+        heavy JPEG compression (blocky) and negative (inverted) pictures. Returns (gray, notes)."""
+        notes = []
+        if self.blockiness(gray) > 1.45:
+            gray = cv2.bilateralFilter(cv2.GaussianBlur(gray, (3, 3), 0.8), 5, 20, 5)
+            notes.append("compressed")
+        glow = self.border_glow(gray)
+        if glow > 20:
+            inv = 255 - gray
+            if glow > 45 or self.similarity([inv])[0] <= self.similarity([gray])[0]:
+                gray = inv
+                notes.append("inverted")
+        return gray, notes
+
     def model_input(self, gray):
         """Exactly the training pre-processing: resize to 224 (INTER_AREA) + CLAHE."""
         g = self.clahe.apply(cv2.resize(gray, (self.size, self.size), interpolation=cv2.INTER_AREA))
@@ -318,13 +349,16 @@ class KneeEngine:
         if colour_pic and not force:
             return dict(status="reject", reason="it is a <b>colour picture</b>, while X-rays are black and white",
                         mode="reject", whole_score=None, knees=[], gray=gray)
+        notes = []
+        if not colour_pic:
+            gray, notes = self.clean_up(gray)
         loc = None if colour_pic else self.find_replacements(gray)
         if loc is None:
             loc = self.locate_knees(gray)
         if loc["mode"] == "reject":
             if not force:
                 return dict(status="reject", mode="reject", whole_score=loc["whole_score"], knees=[], gray=gray,
-                            reason="its patterns are very different from the <b>knee X-rays the model was trained on</b>")
+                            reason="its patterns are very different from the <b>knee X-rays the model was trained on</b>", fixes=notes)
             g, x0, y0 = self.trim_borders(gray)
             loc["knees"] = [dict(box=(x0, y0, g.shape[1], g.shape[0]), score=loc["whole_score"],
                                  status="reject", label="Whole image (forced)")]
@@ -344,4 +378,4 @@ class KneeEngine:
                 k["status"] = "reject"
         worst = "ok" if all(k["status"] == "ok" for k in loc["knees"]) else (
             "reject" if any(k["status"] == "reject" for k in loc["knees"]) else "warn")
-        return dict(status=worst, reason="", gray=gray, **loc)
+        return dict(status=worst, reason="", gray=gray, fixes=notes, **loc)
