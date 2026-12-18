@@ -113,3 +113,12 @@ div[data-testid="stFileUploader"] button * { color: #e6edf7 !important; }
 [role="option"] * { color: #e6edf7 !important; }
 [role="option"][data-hovered], [role="option"][data-focused], [role="option"]:hover { background: #16345e !important; }
 [role="option"][aria-selected="true"] { background: #1b3d6e !important; }
+.gauge .g-num { fill: #9fb0c8 !important; } .gauge .g-val { fill: #e6edf7 !important; } .gauge .g-hub { stroke: #0f1a2c !important; }
+.ex-wrap { background: #0f1a2c !important; border-color: #22324d !important; }
+.ex-card { background: #0c1626 !important; border-color: #22324d !important; }
+.ex-pic { background: linear-gradient(135deg, #132744, #0f1f38) !important; }
+.ex-name { color: #9ccaff !important; } .ex-how { color: #c9d6ea !important; }
+.ex-dose { background: #16345e !important; color: #cfe4ff !important; }
+.ex-safe { background: #2b2410 !important; border-color: #5a4a1c !important; color: #ffe2a8 !important; }
+.sym-track { background: #1a2740 !important; }
+.hist-card { background: #0f1a2c !important; border-color: #22324d !important; } .hist-card .hb { color: #c9d6ea !important; }

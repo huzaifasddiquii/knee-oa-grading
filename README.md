@@ -173,6 +173,15 @@ Measured on the local copy of the test split (1,651 X-rays). Every setting was c
 | 🔩 **Knee replacement check** | Spots a **total** or **partial (unicompartmental)** knee replacement, outlines the metal and skips the KL grade (it no longer applies to a replaced joint). Screws or plates from earlier surgery are reported as *metal hardware* and the knee is still graded. On a two-knee X-ray with one replaced knee, the other knee is graded normally. | Rule-based image analysis (`implant.py`): metal shows as large, flat, very bright areas with sharp edges. Their position (on the joint line or not), shape (straight screw/plate or not) and which half of the joint they cover decide the type. Once the metal is painted out, the picture must still look like a knee X-ray, so bright drawings are not mistaken for implants. |
 | 📏 **Joint space measurement** | Measures the dark gap between femur and tibia on **both sides** of the joint, draws it on the X-ray and flags one-sided narrowing (inner / medial vs outer / lateral when the knee side is known). | Classic image processing (`joint_space.py`): sub-pixel bone edges on each column, narrow end (25th percentile) per side, shown as % of the median healthy (KL 0) knee. |
 | 📈 **Follow-up comparison** | Second page: upload an earlier and a later X-ray of the same knee; the app reports *progressed / stable / lower grade / replaced since* with grade, severity score and joint space changes, plus a one-page comparison PDF. | Both X-rays go through the same pipeline; changes below the measurement noise are not flagged. |
+| 🛠️ **Internet-photo clean-up** | Grades X-rays from WhatsApp, websites and phone photos: heavily compressed JPEGs are smoothed, negatives are flipped back and colour-tinted (green / blue) X-rays are graded in grey instead of being refused. | `knee_engine.clean_up()`: JPEG block detector, border-brightness negative check, colour never used as a reason to refuse. |
+| 🦵🦵 **Two pictures in one image** | Two knees side by side, or two X-ray panels with a divider line, are split and graded separately; a warning appears when one panel looks like a side view. | Divider-line search in the middle of the picture, then the knee finder on each half. |
+| 🧭 **Severity gauge** | Animated speedometer for the severity score (probability-weighted grade, 0–4). | SVG + CSS animation. |
+| 📝 **Symptom check** | Six questions (pain, stiffness, daily function), score out of 24, read next to the X-ray grade (for example "X-ray severe but symptoms mild"), extra page in the PDF. | Simplified, unofficial WOMAC-style questionnaire (`symptoms.py`). |
+| 🏃 **Exercise cards** | Drawn exercise cards for the grade (gentler as the grade rises; physio-only list after a knee replacement) in English, Hindi or Marathi. | `exercises.py`: SVG figures and translated steps. |
+| 🔳 **QR code on the PDF** | Every PDF page carries a QR code that opens the app. | `segno`. |
+| 🕘 **Session history** | Thumbnails and grades of the X-rays checked in this browser tab. | Streamlit session state; nothing stored on the server. |
+| 🪪 **Model card** | One page with data, training, accuracy, intended use, limitations and safety checks. | `pages/model_card.py`. |
+| 🌙 **Light / dark mode** | Toggle at the top of every page; the animated knee background stays. | `assets/dark.css`. |
 | 🧾 **Patient details + 3 languages** | Optional name, age, sex, knee, X-ray date and referring doctor in the PDF; the care guide can be printed in **English, हिंदी (Hindi) or मराठी (Marathi)**. | Translated guide in `guidance_i18n.py`; Noto Sans Devanagari font with HarfBuzz text shaping in the PDF. Nothing is stored. |
 
 **Checks on the test data** (scripts in `scripts/`, tests in `tests/test_features.py`):
@@ -341,7 +350,7 @@ knee-oa-grading/
 
 The model is stored as compact fp16 weights; `knee_engine.py` rebuilds the architecture in code and loads them with `set_weights` (verified identical predictions).
 
-**Run the tests:** `python -m pip install -r requirements-dev.txt` then `python -m pytest -q` (34 tests, about a minute).
+**Run the tests:** `python -m pip install -r requirements-dev.txt` then `python -m pytest -q` (39 tests, about a minute).
 
 ---
 

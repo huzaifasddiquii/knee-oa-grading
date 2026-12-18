@@ -139,3 +139,33 @@ def test_two_panels_with_divider_give_two_knees(engine):
     r = engine.analyse(png(panel))
     assert r["mode"] == "bilateral" and len(r["knees"]) == 2
     assert int(np.argmax(r["knees"][1]["probs"])) == 4
+
+
+def test_exercise_cards_every_grade_and_language():
+    import exercises
+    for key in ["0", "1", "2", "3", "4", "implant"]:
+        for lang in ["en", "hi", "mr"]:
+            h = exercises.cards_html(key, lang)
+            assert h.count("class='ex-card'") == len(exercises.PLAN[key]) and "<svg" in h
+    assert "जांघ" in exercises.cards_html("2", "hi") and "मांडी" in exercises.cards_html("2", "mr")
+
+
+def test_symptom_score_and_pdf_page(engine):
+    import symptoms
+    from report import build_report
+    s = symptoms.summary({k: 2 for k, _ in symptoms.QUESTIONS}, [4])
+    assert s["score"] == 12 and s["level"] == "Moderate symptoms" and "KL 4" in s["together"]
+    assert "stronger than the X-ray" in symptoms.summary({k: 3 for k, _ in symptoms.QUESTIONS}, [0])["together"]
+    r = engine.analyse(png(sample(4)))
+    k = r["knees"][0]
+    item = dict(label="Knee", grade="4", probs=k["probs"], gray=k["gray"], heat=engine.overlay(k["gray"], k["cam"]),
+                severity=3.9, confidence_level="High confidence", range_text="", jsw=k["jsw"], hardware=False, knee_side=None)
+    pdf = build_report([item], engine.info["classes"], engine.info["descriptions"], "test", symptoms=s)
+    import re
+    assert len(re.findall(rb"/Type\s*/Page[^s]", pdf)) == 3          # result, care guide, symptom page
+
+
+def test_gauge_svg():
+    from shared import gauge_svg
+    g = gauge_svg(3.9, "#c62828")
+    assert g.startswith("<svg") and "--a:85.5deg" in g

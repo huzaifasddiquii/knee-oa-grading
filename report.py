@@ -4,7 +4,10 @@ import datetime as dt
 import os
 import tempfile
 
+import io
+
 import cv2
+import segno
 from fpdf import FPDF
 
 from guidance import HARDWARE_NOTE
@@ -15,6 +18,7 @@ FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "f
 
 BLUE = (27, 100, 190)
 INK, MUTED = (25, 25, 25), (102, 102, 102)
+APP_URL = "https://knee-oa-grading-web.streamlit.app"
 HEX = {"0": "#2e7d32", "1": "#9e9d24", "2": "#f9a825", "3": "#ef6c00", "4": "#c62828"}
 
 
@@ -196,6 +200,52 @@ def _jsw_text(jsw, knee_side):
     return text
 
 
+def _qr(pdf):
+    """QR code in the top-right corner of the blue header band: scan to open the app on a phone."""
+    buf = io.BytesIO()
+    segno.make(APP_URL, error="m").save(buf, kind="png", scale=8, border=2, dark="#0e3d7e", light="#ffffff")
+    buf.seek(0)
+    pdf.set_fill_color(255, 255, 255); pdf.rect(184.5, 2.5, 21, 21, "F")
+    pdf.image(buf, x=185, y=3, w=20, h=20)
+    pdf.set_text_color(220, 233, 251); pdf.set_font("Helvetica", "", 7.5)
+    pdf.set_xy(150, 16.5); pdf.cell(33, 4, "Scan to open the app", align="R")
+    pdf.set_text_color(*INK)
+
+
+def _symptom_page(pdf, sym, grades):
+    """Optional last page: the patient's answers to the short symptom check, next to the X-ray grade."""
+    pdf.add_page()
+    pdf.set_fill_color(*BLUE); pdf.rect(0, 0, 210, 26, "F")
+    pdf.set_text_color(255, 255, 255); pdf.set_font("Helvetica", "B", 17)
+    pdf.set_xy(12, 7); pdf.cell(0, 8, "Symptom check")
+    pdf.set_font("Helvetica", "", 9.5); pdf.set_xy(12, 15)
+    pdf.cell(0, 6, _ascii("How the knee feels, answered by the patient (WOMAC-style, simplified)"))
+    _qr(pdf)
+    y = 34
+    pdf.set_text_color(*INK); pdf.set_font("Helvetica", "B", 13); pdf.set_xy(12, y)
+    pdf.cell(0, 7, _ascii(f"Symptom score: {sym['score']} / {sym['max']}  ({sym['pct']:.0f}%)  -  {sym['level']}"))
+    y += 9
+    pdf.set_fill_color(236, 239, 243); pdf.rect(12, y, 186, 5, "F")
+    pdf.set_fill_color(*_rgb(sym["colour"])); pdf.rect(12, y, max(186 * sym["pct"] / 100, 0.8), 5, "F")
+    y += 11
+    pdf.set_font("Helvetica", "B", 10.5); pdf.set_xy(12, y); pdf.cell(130, 6, "Question"); pdf.cell(0, 6, "Answer"); y += 7
+    pdf.set_font("Helvetica", "", 10)
+    for q, a in sym["answers"]:
+        pdf.set_draw_color(225, 230, 238); pdf.line(12, y, 198, y)
+        pdf.set_xy(12, y + 1); pdf.cell(130, 6, _ascii(q)); pdf.set_font("Helvetica", "B", 10); pdf.cell(0, 6, _ascii(a))
+        pdf.set_font("Helvetica", "", 10); y += 8
+    y += 4
+    pdf.set_font("Helvetica", "B", 11.5); pdf.set_xy(12, y); pdf.cell(0, 6, "X-ray and symptoms together"); y += 8
+    pdf.set_font("Helvetica", "", 10); pdf.set_xy(12, y)
+    pdf.multi_cell(186, 5, _ascii(sym["together"]))
+    y = pdf.get_y() + 4
+    pdf.set_text_color(*MUTED); pdf.set_font("Helvetica", "", 9); pdf.set_xy(12, y)
+    pdf.multi_cell(186, 4.5, _ascii("Doctors decide treatment from the X-ray AND from how much the knee hurts and limits daily "
+                                    "life: the two do not always match. This short check is a simplified, unofficial "
+                                    "questionnaire in the style of WOMAC, for discussion with a doctor only."))
+    pdf.set_text_color(*INK)
+
+
 def _implant_page(pdf, i, k, tmp, source, patient, n_knees):
     pdf.add_page()
     pdf.set_fill_color(*BLUE); pdf.rect(0, 0, 210, 26, "F")
@@ -203,6 +253,7 @@ def _implant_page(pdf, i, k, tmp, source, patient, n_knees):
     pdf.set_xy(12, 7); pdf.cell(0, 8, "Knee X-ray AI Report")
     pdf.set_font("Helvetica", "", 9.5); pdf.set_xy(12, 15)
     pdf.cell(0, 6, _ascii(f"Knee replacement check  |  Generated {dt.datetime.now():%d %b %Y, %H:%M}"))
+    _qr(pdf)
     y = _patient_block(pdf, patient, 29)
     pdf.set_text_color(*MUTED); pdf.set_font("Helvetica", "", 9.5); pdf.set_xy(12, y + 1)
     pdf.cell(0, 5, _ascii(f"Image: {source}" + (f"   |   {k['label']}" if n_knees > 1 else "")))
@@ -238,7 +289,8 @@ def _implant_page(pdf, i, k, tmp, source, patient, n_knees):
                                     "diagnosis; it must be confirmed by a qualified radiologist or orthopaedic doctor."))
 
 
-def build_report(knees, classes, descriptions, source, performance=None, check_note="", patient=None, lang="en"):
+def build_report(knees, classes, descriptions, source, performance=None, check_note="", patient=None, lang="en",
+                 symptoms=None):
     """knees: list of dict(label, grade, probs, gray, heat, severity, confidence_level, range_text, jsw,
     hardware, knee_side) or, for a replaced knee, dict(label, implant, outlined, knee_side).
     Two pages per knee: the AI result, then a patient-friendly guide (English, Hindi or Marathi)."""
@@ -257,6 +309,7 @@ def build_report(knees, classes, descriptions, source, performance=None, check_n
             pdf.set_xy(12, 7); pdf.cell(0, 8, "Knee X-ray AI Grading Report")
             pdf.set_font("Helvetica", "", 9.5); pdf.set_xy(12, 15)
             pdf.cell(0, 6, _ascii(f"Kellgren-Lawrence (KL) grade 0-4  |  Generated {dt.datetime.now():%d %b %Y, %H:%M}"))
+            _qr(pdf)
 
             py = _patient_block(pdf, patient, 29)
             off = py - 29                                  # everything below moves down by the patient line
@@ -337,6 +390,8 @@ def build_report(knees, classes, descriptions, source, performance=None, check_n
             if dy > 280:
                 print("WARNING: page 1 is too full", dy)
             _guide_page(pdf, k, classes, lang)
+        if symptoms:
+            _symptom_page(pdf, symptoms, [k.get("grade") for k in knees])
         return bytes(pdf.output())
 
 
@@ -353,6 +408,7 @@ def build_comparison_report(before, after, summary, rows, patient=None):
         pdf.set_xy(12, 7); pdf.cell(0, 8, "Knee X-ray Follow-up Comparison")
         pdf.set_font("Helvetica", "", 9.5); pdf.set_xy(12, 15)
         pdf.cell(0, 6, _ascii(f"Earlier vs later X-ray of the same knee  |  Generated {dt.datetime.now():%d %b %Y, %H:%M}"))
+        _qr(pdf)
         y = _patient_block(pdf, patient, 29)
 
         # verdict

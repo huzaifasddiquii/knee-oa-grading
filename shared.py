@@ -50,3 +50,25 @@ def knee_side_for(knee, mode, patient_side):
     if mode == "bilateral":
         return "Right" if "left of the image" in knee["label"] else "Left"
     return patient_side if patient_side in ("Right", "Left") else None
+
+
+def gauge_svg(severity, colour):
+    """Speedometer for the severity score (0 = normal ... 4 = severe). The needle swings in on load."""
+    import math
+    cx, cy, r = 100, 96, 74
+    arcs = ""
+    for g in range(5):
+        a0, a1 = math.pi * (1 - g / 5) - 0.02, math.pi * (1 - (g + 1) / 5) + 0.02
+        x0, y0 = cx + r * math.cos(a0), cy - r * math.sin(a0)
+        x1, y1 = cx + r * math.cos(a1), cy - r * math.sin(a1)
+        arcs += (f"<path d='M{x0:.1f},{y0:.1f} A{r},{r} 0 0 1 {x1:.1f},{y1:.1f}' stroke='{GRADE_COLOURS[str(g)]}' "
+                 f"stroke-width='16' fill='none' class='g-arc' style='animation-delay:{0.08 * g:.2f}s'/>")
+        am = math.pi * (1 - (g + 0.5) / 5)
+        arcs += (f"<text x='{cx + (r - 24) * math.cos(am):.1f}' y='{cy - (r - 24) * math.sin(am) + 4:.1f}' "
+                 f"text-anchor='middle' class='g-num'>{g}</text>")
+    angle = -90 + 180 * min(max(severity, 0), 4) / 4
+    return (f"<svg viewBox='0 0 200 118' class='gauge' xmlns='http://www.w3.org/2000/svg'>{arcs}"
+            f"<g class='g-needle' style='--a:{angle:.1f}deg'>"
+            f"<line x1='{cx}' y1='{cy}' x2='{cx}' y2='{cy - r + 6}' stroke='{colour}' stroke-width='5' stroke-linecap='round'/>"
+            f"</g><circle cx='{cx}' cy='{cy}' r='9' class='g-hub' fill='{colour}'/>"
+            f"<text x='{cx}' y='116' text-anchor='middle' class='g-val'>{severity:.1f} / 4</text></svg>")
