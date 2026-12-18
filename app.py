@@ -28,6 +28,14 @@ st.set_page_config(page_title="Knee OA Grading · AI X-ray Analysis", page_icon=
                    initial_sidebar_state="expanded")
 
 
+def show_html(page, height):
+    """Our own small HTML widget (the before/after slider). st.iframe replaces components.html in new Streamlit."""
+    if hasattr(st, "iframe"):
+        st.iframe(page, height=height)
+    else:
+        components.html(page, height=height)
+
+
 # ---------------------------------------------------------------- styling
 st.markdown(f"<style>{STYLE}</style>", unsafe_allow_html=True)
 
@@ -137,10 +145,11 @@ with left:
         ss.sample = None
     st.markdown("<div class='muted' style='margin:6px 0 8px 0'>No X-ray handy? Try a sample from the test set (KL 0 = normal → KL 4 = severe):</div>",
                 unsafe_allow_html=True)
-    cols = st.columns(5)
-    for c, (g, n) in zip(cols, CLASSES.items()):
-        c.button(f"KL {g}", key=f"s{g}", help=f"Sample X-ray graded KL {g} ({n})", on_click=pick_sample, args=(g,), width="stretch",
-                 type="primary" if ss.sample == g else "secondary")
+    # one row of five buttons, also on a phone (st.columns would stack them under each other)
+    row = st.container(horizontal=True, gap="small", key="sample_row")
+    for g, n in CLASSES.items():
+        row.button(f"KL {g}", key=f"s{g}", help=f"Sample X-ray graded KL {g} ({n})", on_click=pick_sample, args=(g,),
+                   width="stretch", type="primary" if ss.sample == g else "secondary")
     with st.expander("🧾 Patient details for the PDF report (optional)"):
         st.markdown("<div class='muted'>Used only to fill in the PDF report and to name the knee's inner / outer "
                     "side. Nothing is saved.</div>", unsafe_allow_html=True)
@@ -196,9 +205,7 @@ if file_bytes is not None:
                         st.write("🔩 Found a knee replacement (metal implant): that knee is not graded on the KL scale")
                     if any("implant" not in k for k in result["knees"]):
                         st.write("✨ Enhanced contrast with CLAHE")
-                        time.sleep(0.3)
                         st.write(f"🧠 Ran {info['model_name']} on the X-ray and its mirror image (test-time augmentation)")
-                        time.sleep(0.3)
                         st.write("🔥 Computed the Grad-CAM heatmap")
                         st.write("📏 Measured the joint space on both sides")
                     status.update(label="Analysis complete", state="complete", expanded=False)
@@ -274,6 +281,26 @@ elif result is not None:
         st.markdown("<div class='card'><h4>🛠️ Image cleaned up automatically</h4><div class='muted' style='font-size:1rem'>"
                     "Before grading, the app noticed that " + " and ".join(fx) + ". Grades from such pictures are less "
                     "certain than from an original X-ray file.</div></div>", unsafe_allow_html=True)
+
+    @st.fragment
+    def gradcam_panel(k, i, grade):
+        """Own fragment: moving the heatmap slider only redraws this panel."""
+        a, b, c = st.columns([1, 1, 0.9], gap="large")
+        with c:
+            alpha = st.slider("Heatmap strength", 0.0, 0.8, 0.4, 0.05, key=f"alpha_{i}")
+            st.markdown("""<div class='card'><h4>How to read this</h4>
+              <div class='step'><div class='num heat-dot heat-red'></div><div>
+                <div class='t'>Red / yellow</div><div class='d'>Regions that pushed the model most towards this grade.</div></div></div>
+              <div class='step' style='margin-bottom:0'><div class='num heat-dot heat-blue'></div><div>
+                <div class='t'>Blue</div><div class='d'>Regions that had little influence.</div></div></div>
+              <div class='muted' style='margin-top:12px'>A trustworthy prediction focuses on the
+                <b>joint space</b> and bone margins, where narrowing and osteophytes appear.</div></div>""",
+                        unsafe_allow_html=True)
+        heat = engine.overlay(k["gray"], k["cam"], alpha)
+        a.image(k["gray"], caption="Enhanced X-ray (model input)", width="stretch", clamp=True)
+        b.image(heat, caption="Grad-CAM heatmap", width="stretch")
+        c.download_button("⬇️ Download heatmap", to_png(heat), file_name=f"gradcam_knee{i + 1}_KL{grade}.png",
+                          mime="image/png", width="stretch", key=f"dl_heat_{i}")
 
     report_items = []
     for i, k in enumerate(knees):
@@ -405,22 +432,7 @@ elif result is not None:
                     c.markdown("<div class='muted'>Tip: choose <b>Which knee?</b> in Patient details to see inner / outer side names.</div>",
                                unsafe_allow_html=True)
         with t1:
-            a, b, c = st.columns([1, 1, 0.9], gap="large")
-            with c:
-                alpha = st.slider("Heatmap strength", 0.0, 0.8, 0.4, 0.05, key=f"alpha_{i}")
-                st.markdown("""<div class='card'><h4>How to read this</h4>
-                  <div class='step'><div class='num heat-dot heat-red'></div><div>
-                    <div class='t'>Red / yellow</div><div class='d'>Regions that pushed the model most towards this grade.</div></div></div>
-                  <div class='step' style='margin-bottom:0'><div class='num heat-dot heat-blue'></div><div>
-                    <div class='t'>Blue</div><div class='d'>Regions that had little influence.</div></div></div>
-                  <div class='muted' style='margin-top:12px'>A trustworthy prediction focuses on the
-                    <b>joint space</b> and bone margins, where narrowing and osteophytes appear.</div></div>""",
-                            unsafe_allow_html=True)
-            heat = engine.overlay(k["gray"], k["cam"], alpha)
-            a.image(k["gray"], caption="Enhanced X-ray (model input)", width="stretch", clamp=True)
-            b.image(heat, caption="Grad-CAM heatmap", width="stretch")
-            c.download_button("⬇️ Download heatmap", to_png(heat), file_name=f"gradcam_knee{i + 1}_KL{grade}.png",
-                              mime="image/png", width="stretch", key=f"dl_heat_{i}")
+            gradcam_panel(k, i, grade)
         with t2:
             rows = "".join(
                 f"<div class='prow{' top' if g == grade else ''}'><div class='name'>KL {g} · {n}</div>"
@@ -432,7 +444,7 @@ elif result is not None:
         with t3:
             st.markdown("<div class='muted' style='margin-bottom:8px'>Drag the handle to compare the original X-ray "
                         "with the CLAHE-enhanced version the model sees.</div>", unsafe_allow_html=True)
-            components.html(f"""
+            show_html(f"""
             <style>
               .cmp {{ position:relative; width:440px; max-width:100%; aspect-ratio:1; border-radius:14px; overflow:hidden;
                      user-select:none; cursor:ew-resize; box-shadow:0 6px 20px rgba(16,24,40,.12); font-family:sans-serif; }}
@@ -479,27 +491,36 @@ elif result is not None:
     st.markdown("<div class='muted' style='margin-bottom:6px'>Doctors decide treatment from the X-ray <b>and</b> from "
                 "how much the knee hurts and limits daily life. Answer six quick questions about the last week; the "
                 "result appears below and on an extra page of the PDF.</div>", unsafe_allow_html=True)
-    qcols = st.columns(2, gap="large")
-    answers = {}
-    for n, (qk, qt) in enumerate(symptoms.QUESTIONS):
-        with qcols[n % 2]:
-            pick = st.radio(qt, symptoms.ANSWERS, index=None, horizontal=True, key=f"sym_{qk}")
-            answers[qk] = None if pick is None else symptoms.ANSWERS.index(pick)
-    sym = None
-    done = sum(v is not None for v in answers.values())
-    if done == len(symptoms.QUESTIONS):
-        sym = symptoms.summary(answers, graded, has_implant)
-        st.markdown(f"""<div class='card'><div class='sym-res'>
-            <div><div class='muted'>Symptom score</div><div class='sym-big' style='color:{sym['colour']}'>{sym['score']}
-            <span style='font-size:1rem;color:inherit;opacity:.7'>/ {sym['max']}</span></div></div>
-            <div style='flex:1;min-width:220px'><b style='color:{sym['colour']}'>{sym['level']}</b>
-              <div class='sym-track' style='margin-top:6px'><div class='sym-fill' style='width:{max(sym['pct'], 2):.0f}%;background:{sym['colour']}'></div></div></div>
-          </div><div style='margin-top:12px'>🩺 {sym['together']}</div>
-          <div class='muted' style='margin-top:8px;font-size:.8rem'>Simplified, unofficial questionnaire in the style of
-          WOMAC (pain, stiffness, daily function), for discussion with a doctor.</div></div>""", unsafe_allow_html=True)
-    elif done:
-        st.markdown(f"<div class='muted'>{done} of {len(symptoms.QUESTIONS)} answered: answer all six to see the "
-                    "symptom score.</div>", unsafe_allow_html=True)
+    holder = ss.setdefault("pdf_inputs", {})
+
+    @st.fragment
+    def symptom_check():
+        """Runs on its own when an answer changes, so the rest of the page does not reload."""
+        qcols = st.columns(2, gap="large")
+        answers = {}
+        for n, (qk, qt) in enumerate(symptoms.QUESTIONS):
+            with qcols[n % 2]:
+                pick = st.radio(qt, symptoms.ANSWERS, index=None, horizontal=True, key=f"sym_{qk}")
+                answers[qk] = None if pick is None else symptoms.ANSWERS.index(pick)
+        sym = None
+        done = sum(v is not None for v in answers.values())
+        if done == len(symptoms.QUESTIONS):
+            sym = symptoms.summary(answers, graded, has_implant)
+            st.markdown(f"""<div class='card'><div class='sym-res'>
+                <div><div class='muted'>Symptom score</div><div class='sym-big' style='color:{sym['colour']}'>{sym['score']}
+                <span style='font-size:1rem;color:inherit;opacity:.7'>/ {sym['max']}</span></div></div>
+                <div style='flex:1;min-width:220px'><b style='color:{sym['colour']}'>{sym['level']}</b>
+                  <div class='sym-track' style='margin-top:6px'><div class='sym-fill' style='width:{max(sym['pct'], 2):.0f}%;background:{sym['colour']}'></div></div></div>
+              </div><div style='margin-top:12px'>🩺 {sym['together']}</div>
+              <div class='muted' style='margin-top:8px;font-size:.8rem'>Simplified, unofficial questionnaire in the style of
+              WOMAC (pain, stiffness, daily function), for discussion with a doctor. Added to the PDF as an extra page.</div></div>""",
+                        unsafe_allow_html=True)
+        elif done:
+            st.markdown(f"<div class='muted'>{done} of {len(symptoms.QUESTIONS)} answered: answer all six to see the "
+                        "symptom score.</div>", unsafe_allow_html=True)
+        holder["sym"] = sym
+
+    symptom_check()
 
     # ------------------------------------------------------------ exercise cards
     ex_key = str(max(graded)) if graded else ("implant" if has_implant else None)
@@ -515,32 +536,34 @@ elif result is not None:
     pc0, pc1, pc2 = st.columns([1, 1, 1.9], gap="medium")
     lang = pc0.selectbox("Report language", list(LANGUAGES), format_func=LANGUAGES.get, key="p_lang",
                          help="The care guide pages of the PDF are written in this language.")
-    pdf_key = (ss.an_key, tuple(sorted(patient.items())), lang, sym["score"] if sym else None,
-               tuple(sorted(answers.items())) if sym else None)
-    if ss.get("pdf_key") != pdf_key:
-        notes = {"crop": "The knee joint was cropped automatically from a larger image before grading.",
-                 "bilateral": "Two knees were found; each knee has its own page."}
-        check_note = notes.get(result["mode"], "")
-        if "compressed" in result.get("fixes", []):
-            check_note += " The upload was a heavily compressed JPEG and was smoothed before grading."
-        if "inverted" in result.get("fixes", []):
-            check_note += " The upload was a negative image and was inverted before grading."
-        if result["status"] == "warn":
-            check_note += " The image looks somewhat different from the training X-rays; interpret with caution."
-        if result["status"] == "reject":
-            check_note += " The image did not pass the knee X-ray check and was graded on request only."
-        ss.pdf_bytes = build_report(report_items, CLASSES, info["descriptions"],
-                                    html.unescape(source), PERF, check_note.strip(), patient, lang, sym)
-        ss.pdf_key = pdf_key
+    notes = {"crop": "The knee joint was cropped automatically from a larger image before grading.",
+             "bilateral": "Two knees were found; each knee has its own page."}
+    check_note = notes.get(result["mode"], "")
+    if "compressed" in result.get("fixes", []):
+        check_note += " The upload was a heavily compressed JPEG and was smoothed before grading."
+    if "inverted" in result.get("fixes", []):
+        check_note += " The upload was a negative image and was inverted before grading."
+    if result["status"] == "warn":
+        check_note += " The image looks somewhat different from the training X-rays; interpret with caution."
+    if result["status"] == "reject":
+        check_note += " The image did not pass the knee X-ray check and was graded on request only."
+    holder.update(items=report_items, source=html.unescape(source), check_note=check_note.strip(),
+                  patient=patient, lang=lang)
+
+    def make_pdf(h=holder):
+        # built only when the button is clicked (in the background), so typing or answering never waits for it
+        return build_report(h["items"], CLASSES, info["descriptions"], h["source"], PERF, h["check_note"],
+                            h["patient"], h["lang"], h.get("sym"))
+
     fname = "knee_xray_report" + ("_" + "".join(ch for ch in patient["name"] if ch.isalnum()) if patient["name"] else "") + ".pdf"
-    pc1.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
-    pc1.download_button("📄 Download PDF report", ss.pdf_bytes, file_name=fname,
+    pc1.markdown("<div class='sp28'></div>", unsafe_allow_html=True)
+    pc1.download_button("📄 Download PDF report", make_pdf, file_name=fname, on_click="ignore",
                         mime="application/pdf", type="primary", width="stretch", key="dl_pdf")
-    pc2.markdown("<div class='muted' style='padding-top:30px'>For each knee: the AI result (grade, confidence, "
+    pc2.markdown("<div class='muted pdf-note'>For each knee: the AI result (grade, confidence, "
                  "X-ray, Grad-CAM, joint space) plus a <b>care guide</b> for that grade in "
                  f"<b>{LANGUAGES[lang]}</b>: what it means, what to do, what to eat, exercise and what to avoid. "
                  "Patient details can be added above (optional)."
-                 + (" Includes your <b>symptom check</b>." if sym else "") + " A <b>QR code</b> on each page opens this app."
+                 + " Your <b>symptom check</b> is added when all six questions are answered. A <b>QR code</b> on each page opens this app."
                  + "</div>", unsafe_allow_html=True)
     if fresh:
         st.toast("Analysis complete", icon="✅")
