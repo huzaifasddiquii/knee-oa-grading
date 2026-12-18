@@ -9,7 +9,21 @@ from knee_engine import KneeEngine
 
 GRADE_COLOURS = {"0": "#2e7d32", "1": "#9e9d24", "2": "#f9a825", "3": "#ef6c00", "4": "#c62828"}
 IMPLANT_COLOUR = "#455a64"
-STYLE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "style.css"), encoding="utf-8").read()
+_ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+STYLE = open(os.path.join(_ASSETS, "style.css"), encoding="utf-8").read()
+DARK = open(os.path.join(_ASSETS, "dark.css"), encoding="utf-8").read()
+
+
+def theme_toggle():
+    """Light / dark switch at the top right of every page. The animated knee + scanning background stays;
+    only the colours change. The choice is kept while moving between the two pages."""
+    ss = st.session_state
+    ss.setdefault("dark_mode", False)
+    _, right = st.columns([6, 1])
+    right.toggle("🌙 Dark", value=ss.dark_mode, key="dark_toggle",
+                 on_change=lambda: ss.update(dark_mode=ss.dark_toggle), help="Switch between light and dark colours")
+    if ss.dark_mode:
+        st.markdown(f"<style>{DARK}</style>", unsafe_allow_html=True)
 
 
 @st.cache_resource(show_spinner="Loading the model (first time only)...")

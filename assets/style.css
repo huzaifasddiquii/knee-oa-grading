@@ -219,3 +219,4 @@ div[data-testid="stFileUploader"] section:hover { border-color: #338ced; backgro
 [data-testid="stImage"] img { border-radius: 14px; transition: transform .3s ease; animation: fadeUp .6s ease both; }
 [data-testid="stImage"] img:hover { transform: scale(1.02); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.hero a, .hero a * { color: #fff !important; text-decoration: none; }

@@ -18,7 +18,7 @@ import joint_space
 from guidance_i18n import LANGUAGES
 from knee_engine import APP_DIR
 from report import build_report
-from shared import STYLE, GRADE_COLOURS, IMPLANT_COLOUR, b64, knee_side_for, load_engine, text_on, to_png
+from shared import STYLE, GRADE_COLOURS, IMPLANT_COLOUR, b64, knee_side_for, load_engine, text_on, theme_toggle, to_png
 
 SAMPLE_DIR = os.path.join(APP_DIR, "samples")
 
@@ -89,6 +89,7 @@ with st.sidebar:
                 unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- hero
+theme_toggle()
 st.markdown(f"""
 <div class='hero'>
   <div class='shine'></div>
@@ -120,7 +121,7 @@ with left:
     for c, (g, n) in zip(cols, CLASSES.items()):
         c.button(f"KL {g}", key=f"s{g}", help=f"Sample X-ray graded KL {g} ({n})", on_click=pick_sample, args=(g,), width="stretch",
                  type="primary" if ss.sample == g else "secondary")
-    with st.expander("🧾 Patient details & report language (optional)"):
+    with st.expander("🧾 Patient details for the PDF report (optional)"):
         st.markdown("<div class='muted'>Used only to fill in the PDF report and to name the knee's inner / outer "
                     "side. Nothing is saved.</div>", unsafe_allow_html=True)
         p1, p2 = st.columns(2)
@@ -134,7 +135,6 @@ with left:
         p5, p6 = st.columns(2)
         p5.date_input("X-ray date", value=None, key="p_date", format="DD/MM/YYYY")
         p6.text_input("Referred by (doctor)", key="p_doctor")
-        st.selectbox("Care guide language in the PDF", list(LANGUAGES), format_func=LANGUAGES.get, key="p_lang")
     st.page_link("pages/compare.py", label="**Compare two X-rays of the same knee (follow-up)** →", icon="📈")
 with right:
     st.markdown("""<div class='card'><h4>How it works</h4>
@@ -237,6 +237,17 @@ elif result is not None:
                "(blue box) before grading, the same framing the model was trained on.")
         b.markdown(f"<div class='card'><h4>🔎 Knee joint located automatically</h4><div class='muted' "
                    f"style='font-size:1rem;color:#333'>{msg}</div></div>", unsafe_allow_html=True)
+
+    fixes = result.get("fixes", [])
+    if fixes:
+        fx = []
+        if "compressed" in fixes:
+            fx.append("it was <b>heavily compressed</b> (a blocky JPEG, as from WhatsApp or a website), so the blocks were smoothed out")
+        if "inverted" in fixes:
+            fx.append("it was a <b>negative</b> (bones dark, background bright), so the colours were flipped back")
+        st.markdown("<div class='card'><h4>🛠️ Image cleaned up automatically</h4><div class='muted' style='font-size:1rem'>"
+                    "Before grading, the app noticed that " + " and ".join(fx) + ". Grades from such pictures are less "
+                    "certain than from an original X-ray file.</div></div>", unsafe_allow_html=True)
 
     report_items = []
     for i, k in enumerate(knees):
@@ -434,12 +445,20 @@ elif result is not None:
     # ------------------------------------------------------------ PDF report
     patient = dict(name=ss.get("p_name", ""), age=ss.get("p_age", ""), sex=ss.get("p_sex"), side=ss.get("p_side"),
                    date=ss["p_date"].strftime("%d %b %Y") if ss.get("p_date") else "", doctor=ss.get("p_doctor", ""))
-    lang = ss.get("p_lang", "en")
+    st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
+    st.markdown("#### 📄 Download the report")
+    pc0, pc1, pc2 = st.columns([1, 1, 1.9], gap="medium")
+    lang = pc0.selectbox("Report language", list(LANGUAGES), format_func=LANGUAGES.get, key="p_lang",
+                         help="The care guide pages of the PDF are written in this language.")
     pdf_key = (ss.an_key, tuple(sorted(patient.items())), lang)
     if ss.get("pdf_key") != pdf_key:
         notes = {"crop": "The knee joint was cropped automatically from a larger image before grading.",
                  "bilateral": "Two knees were found; each knee has its own page."}
         check_note = notes.get(result["mode"], "")
+        if "compressed" in result.get("fixes", []):
+            check_note += " The upload was a heavily compressed JPEG and was smoothed before grading."
+        if "inverted" in result.get("fixes", []):
+            check_note += " The upload was a negative image and was inverted before grading."
         if result["status"] == "warn":
             check_note += " The image looks somewhat different from the training X-rays; interpret with caution."
         if result["status"] == "reject":
@@ -447,15 +466,14 @@ elif result is not None:
         ss.pdf_bytes = build_report(report_items, CLASSES, info["descriptions"],
                                     html.unescape(source), PERF, check_note.strip(), patient, lang)
         ss.pdf_key = pdf_key
-    st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
-    pc1, pc2 = st.columns([1, 2.2])
     fname = "knee_xray_report" + ("_" + "".join(ch for ch in patient["name"] if ch.isalnum()) if patient["name"] else "") + ".pdf"
+    pc1.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
     pc1.download_button("📄 Download PDF report", ss.pdf_bytes, file_name=fname,
                         mime="application/pdf", type="primary", width="stretch", key="dl_pdf")
-    pc2.markdown("<div class='muted' style='padding-top:8px'>For each knee: the AI result (grade, confidence, "
+    pc2.markdown("<div class='muted' style='padding-top:30px'>For each knee: the AI result (grade, confidence, "
                  "X-ray, Grad-CAM, joint space) plus a <b>care guide</b> for that grade in "
                  f"<b>{LANGUAGES[lang]}</b>: what it means, what to do, what to eat, exercise and what to avoid. "
-                 "Add patient details or change the language under <i>Patient details</i> above.</div>", unsafe_allow_html=True)
+                 "Patient details can be added above (optional).</div>", unsafe_allow_html=True)
     if fresh:
         st.toast("Analysis complete", icon="✅")
 
