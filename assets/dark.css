@@ -98,3 +98,18 @@ div[data-testid="stFileUploader"] button * { color: #e6edf7 !important; }
 [data-testid="stSliderThumbValue"], [data-testid="stSliderThumbValue"] * { color: #6fb1ff !important; }
 .step .num.heat-red  { background: linear-gradient(135deg, #e53935, #fb8c00 55%, #fdd835) !important; }
 .step .num.heat-blue { background: linear-gradient(135deg, #1a237e, #1e88e5 60%, #4fc3f7) !important; }
+/* select boxes (report language, knee side...), text and number inputs */
+.stSelectbox [role="group"], [data-testid="stSelectbox"] [role="group"],
+[data-testid="stTextInputRootElement"], [data-testid="stTextInputRootElement"] [role="group"],
+[data-testid="stNumberInput"] [role="group"], [data-testid="stNumberInputContainer"] {
+  background: #0f1a2c !important; border-color: #2b4a77 !important; }
+.stSelectbox [role="group"] *, [data-testid="stTextInputRootElement"] *, [data-testid="stNumberInput"] [role="group"] * {
+  color: #e6edf7 !important; background-color: transparent !important; }
+.stSelectbox input::placeholder, [data-testid="stTextInputRootElement"] input::placeholder { color: #7d8ea8 !important; }
+.stSelectbox svg, [data-testid="stNumberInput"] svg { fill: #9fb0c8 !important; color: #9fb0c8 !important; }
+/* the opened list of choices */
+.react-aria-Popover, [role="listbox"], .react-aria-ListBox { background: #0f1a2c !important; border: 1px solid #2b4a77 !important; }
+[role="option"] { background: transparent !important; color: #e6edf7 !important; }
+[role="option"] * { color: #e6edf7 !important; }
+[role="option"][data-hovered], [role="option"][data-focused], [role="option"]:hover { background: #16345e !important; }
+[role="option"][aria-selected="true"] { background: #1b3d6e !important; }
