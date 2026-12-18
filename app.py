@@ -13,12 +13,14 @@ import numpy as np
 import streamlit as st
 import streamlit.components.v1 as components
 
+import exercises
 import guidance
 import joint_space
+import symptoms
 from guidance_i18n import LANGUAGES
 from knee_engine import APP_DIR
 from report import build_report
-from shared import STYLE, GRADE_COLOURS, IMPLANT_COLOUR, b64, knee_side_for, load_engine, text_on, theme_toggle, to_png
+from shared import STYLE, GRADE_COLOURS, IMPLANT_COLOUR, b64, gauge_svg, knee_side_for, load_engine, text_on, theme_toggle, to_png
 
 SAMPLE_DIR = os.path.join(APP_DIR, "samples")
 
@@ -40,6 +42,7 @@ SAMPLES = {"0": "kl0_normal.png", "1": "kl1_doubtful.png", "2": "kl2_minimal.png
 ss = st.session_state
 ss.setdefault("sample", None)
 ss.setdefault("up_key", 0)
+ss.setdefault("history", [])
 
 
 def pick_sample(g):
@@ -83,6 +86,23 @@ with st.sidebar:
         f"<div class='kl'><span class='dot' style='background:{GRADE_COLOURS[g]}'></span>"
         f"<span><b>{g} · {n}</b><br><span class='muted'>{info['descriptions'][g]}</span></span></div>"
         for g, n in CLASSES.items()), unsafe_allow_html=True)
+    st.markdown("##### ✨ What this app can do")
+    FEATURES = [("🩻", "Grades knee osteoarthritis (KL 0–4) with calibrated confidence"),
+                ("🦵", "Finds one or two knees in a picture, even two X-ray panels side by side"),
+                ("🔥", "Explains the grade with a Grad-CAM heatmap"),
+                ("📏", "Measures the joint space on the inner and outer side"),
+                ("🔩", "Spots a knee replacement (metal implant)"),
+                ("🛠️", "Cleans up WhatsApp / compressed, negative and colour-tinted X-rays"),
+                ("🧭", "Severity gauge and a 'between two grades' note when unsure"),
+                ("📝", "Symptom check: how the knee feels, next to the X-ray"),
+                ("🏃", "Exercise cards with pictures for each grade"),
+                ("📄", "PDF report with care guide in English, हिंदी, मराठी and a QR code"),
+                ("📈", "Follow-up comparison of two X-rays of the same knee"),
+                ("🕘", "History of the X-rays checked in this session"),
+                ("🌙", "Light and dark mode")]
+    st.markdown("".join(f"<div class='feat'><span>{e}</span><span>{t}</span></div>" for e, t in FEATURES),
+                unsafe_allow_html=True)
+    st.page_link("pages/model_card.py", label="Model card: data, accuracy, limits", icon="🪪")
     st.divider()
     st.markdown("<div class='muted'>Built with TensorFlow · OpenCV · Streamlit<br>"
                 "<a href='https://github.com/huzaifasddiquii/knee-oa-grading' target='_blank'>View source on GitHub ↗</a></div>",
@@ -136,6 +156,7 @@ with left:
         p5.date_input("X-ray date", value=None, key="p_date", format="DD/MM/YYYY")
         p6.text_input("Referred by (doctor)", key="p_doctor")
     st.page_link("pages/compare.py", label="**Compare two X-rays of the same knee (follow-up)** →", icon="📈")
+    st.page_link("pages/model_card.py", label="**Model card: how the AI was built and tested** →", icon="🪪")
 with right:
     st.markdown("""<div class='card'><h4>How it works</h4>
       <div class='step'><div class='num'>1</div><div><div class='t'>Check &amp; enhance</div>
@@ -313,7 +334,8 @@ elif result is not None:
             <div class='conf'><div class='muted'>Confidence</div>
               <div class='v' title='{tenths / 10:.1f}%' aria-label='{tenths / 10:.1f}%'><span class='count' style='--target:{tenths // 10}'></span>.{tenths % 10}%</div>
               <span class='c' style='background:{lv_bg};color:{lv_fg}'>{level}</span>
-              <div class='muted' style='margin-top:6px' title='Probability-weighted average grade'>Severity score <b>{severity:.1f}</b> / 4</div></div>
+              <div class='muted' style='margin-top:8px;font-size:.78rem' title='Probability-weighted average grade'>Severity score</div>
+              {gauge_svg(severity, colour)}</div>
           </div>
           <div class='scale'>{scale}</div>
           <div class='range'>🎯 <b>{range_text}</b> <span class='muted'>(the exact grade above, give or take one grade;
@@ -447,6 +469,44 @@ elif result is not None:
                                  confidence_level=level, range_text=range_text, jsw=k.get("jsw"),
                                  hardware=k.get("hardware"), knee_side=knee_side))
 
+    graded = [int(it["grade"]) for it in report_items if "grade" in it]
+    has_implant = any(it.get("implant") for it in report_items)
+
+    # ------------------------------------------------------------ symptom check (optional)
+    st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
+    st.markdown("#### 📝 How does the knee feel? <span class='muted' style='font-size:.9rem;font-weight:400'>"
+                "(optional, 1 minute)</span>", unsafe_allow_html=True)
+    st.markdown("<div class='muted' style='margin-bottom:6px'>Doctors decide treatment from the X-ray <b>and</b> from "
+                "how much the knee hurts and limits daily life. Answer six quick questions about the last week; the "
+                "result appears below and on an extra page of the PDF.</div>", unsafe_allow_html=True)
+    qcols = st.columns(2, gap="large")
+    answers = {}
+    for n, (qk, qt) in enumerate(symptoms.QUESTIONS):
+        with qcols[n % 2]:
+            pick = st.radio(qt, symptoms.ANSWERS, index=None, horizontal=True, key=f"sym_{qk}")
+            answers[qk] = None if pick is None else symptoms.ANSWERS.index(pick)
+    sym = None
+    done = sum(v is not None for v in answers.values())
+    if done == len(symptoms.QUESTIONS):
+        sym = symptoms.summary(answers, graded, has_implant)
+        st.markdown(f"""<div class='card'><div class='sym-res'>
+            <div><div class='muted'>Symptom score</div><div class='sym-big' style='color:{sym['colour']}'>{sym['score']}
+            <span style='font-size:1rem;color:inherit;opacity:.7'>/ {sym['max']}</span></div></div>
+            <div style='flex:1;min-width:220px'><b style='color:{sym['colour']}'>{sym['level']}</b>
+              <div class='sym-track' style='margin-top:6px'><div class='sym-fill' style='width:{max(sym['pct'], 2):.0f}%;background:{sym['colour']}'></div></div></div>
+          </div><div style='margin-top:12px'>🩺 {sym['together']}</div>
+          <div class='muted' style='margin-top:8px;font-size:.8rem'>Simplified, unofficial questionnaire in the style of
+          WOMAC (pain, stiffness, daily function), for discussion with a doctor.</div></div>""", unsafe_allow_html=True)
+    elif done:
+        st.markdown(f"<div class='muted'>{done} of {len(symptoms.QUESTIONS)} answered: answer all six to see the "
+                    "symptom score.</div>", unsafe_allow_html=True)
+
+    # ------------------------------------------------------------ exercise cards
+    ex_key = str(max(graded)) if graded else ("implant" if has_implant else None)
+    if ex_key is not None:
+        ex_label = ("for the more affected knee" if len(set(graded)) > 1 else "")
+        st.markdown(exercises.cards_html(ex_key, ss.get("p_lang", "en"), ex_label), unsafe_allow_html=True)
+
     # ------------------------------------------------------------ PDF report
     patient = dict(name=ss.get("p_name", ""), age=ss.get("p_age", ""), sex=ss.get("p_sex"), side=ss.get("p_side"),
                    date=ss["p_date"].strftime("%d %b %Y") if ss.get("p_date") else "", doctor=ss.get("p_doctor", ""))
@@ -455,7 +515,8 @@ elif result is not None:
     pc0, pc1, pc2 = st.columns([1, 1, 1.9], gap="medium")
     lang = pc0.selectbox("Report language", list(LANGUAGES), format_func=LANGUAGES.get, key="p_lang",
                          help="The care guide pages of the PDF are written in this language.")
-    pdf_key = (ss.an_key, tuple(sorted(patient.items())), lang)
+    pdf_key = (ss.an_key, tuple(sorted(patient.items())), lang, sym["score"] if sym else None,
+               tuple(sorted(answers.items())) if sym else None)
     if ss.get("pdf_key") != pdf_key:
         notes = {"crop": "The knee joint was cropped automatically from a larger image before grading.",
                  "bilateral": "Two knees were found; each knee has its own page."}
@@ -469,7 +530,7 @@ elif result is not None:
         if result["status"] == "reject":
             check_note += " The image did not pass the knee X-ray check and was graded on request only."
         ss.pdf_bytes = build_report(report_items, CLASSES, info["descriptions"],
-                                    html.unescape(source), PERF, check_note.strip(), patient, lang)
+                                    html.unescape(source), PERF, check_note.strip(), patient, lang, sym)
         ss.pdf_key = pdf_key
     fname = "knee_xray_report" + ("_" + "".join(ch for ch in patient["name"] if ch.isalnum()) if patient["name"] else "") + ".pdf"
     pc1.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
@@ -478,9 +539,37 @@ elif result is not None:
     pc2.markdown("<div class='muted' style='padding-top:30px'>For each knee: the AI result (grade, confidence, "
                  "X-ray, Grad-CAM, joint space) plus a <b>care guide</b> for that grade in "
                  f"<b>{LANGUAGES[lang]}</b>: what it means, what to do, what to eat, exercise and what to avoid. "
-                 "Patient details can be added above (optional).</div>", unsafe_allow_html=True)
+                 "Patient details can be added above (optional)."
+                 + (" Includes your <b>symptom check</b>." if sym else "") + " A <b>QR code</b> on each page opens this app."
+                 + "</div>", unsafe_allow_html=True)
     if fresh:
         st.toast("Analysis complete", icon="✅")
+        thumb = cv2.resize(cv2.cvtColor(result["gray"], cv2.COLOR_GRAY2RGB), None, fx=1, fy=1)
+        h_, w_ = thumb.shape[:2]; sc = 220 / max(h_, w_)
+        thumb = cv2.resize(thumb, (max(1, int(w_ * sc)), max(1, int(h_ * sc))), interpolation=cv2.INTER_AREA)
+        ss.history = [e for e in ss.history if e["key"] != ss.an_key][-11:] + [dict(
+            key=ss.an_key, name=html.unescape(source), when=time.strftime("%H:%M"), thumb=b64(thumb),
+            grades=[it.get("grade", "R") for it in report_items])]
+
+# ---------------------------------------------------------------- session history
+if ss.history:
+    st.markdown("<div style='height:10px'></div>", unsafe_allow_html=True)
+    hh, hc = st.columns([5, 1])
+    hh.markdown("#### 🕘 X-rays checked in this session")
+    if hc.button("Clear history", width="stretch"):
+        ss.history = []
+        st.rerun()
+    cards = ""
+    for e in reversed(ss.history):
+        pills = "".join(
+            f"<span class='hg' style='background:{IMPLANT_COLOUR if g == 'R' else GRADE_COLOURS[g]};"
+            f"color:{'#fff' if g == 'R' else text_on(GRADE_COLOURS[g])}'>{'Implant' if g == 'R' else 'KL ' + g}</span>"
+            for g in e["grades"])
+        cards += (f"<div class='hist-card'><img src='data:image/png;base64,{e['thumb']}'><div class='hb'>{pills}"
+                  f"<div style='margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' title='{html.escape(e['name'])}'>"
+                  f"{html.escape(e['name'][:40])}</div><div class='muted'>{e['when']}</div></div></div>")
+    st.markdown(f"<div class='hist'>{cards}</div><div class='muted' style='margin-top:6px'>Kept only in this browser "
+                "tab; nothing is saved on the server.</div>", unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- model performance
 if PERF:

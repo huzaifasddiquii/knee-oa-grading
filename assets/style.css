@@ -232,3 +232,50 @@ button[aria-label^="Close fullscreen"]:hover { background: #0e3d7e !important; }
 .heat-dot { box-shadow: 0 0 0 3px rgba(255,255,255,.6), 0 3px 10px rgba(0,0,0,.2); }
 .step .num.heat-red  { background: linear-gradient(135deg, #e53935, #fb8c00 55%, #fdd835) !important; }
 .step .num.heat-blue { background: linear-gradient(135deg, #1a237e, #1e88e5 60%, #4fc3f7) !important; }
+
+/* ---------- severity gauge */
+.gauge { width: 170px; display: block; margin: 4px 0 0 auto; overflow: visible; }
+.gauge .g-arc { stroke-dasharray: 120; stroke-dashoffset: 120; animation: g-draw .6s ease forwards; }
+.gauge .g-num { font: 700 11px sans-serif; fill: #556; }
+.gauge .g-val { font: 700 13px sans-serif; fill: #333; }
+.gauge .g-hub { stroke: #fff; stroke-width: 3; }
+.gauge .g-needle { transform-origin: 100px 96px; transform: rotate(-90deg); animation: g-swing 1.4s cubic-bezier(.3,1.6,.5,1) .5s forwards; }
+@keyframes g-draw { to { stroke-dashoffset: 0; } }
+@keyframes g-swing { to { transform: rotate(var(--a)); } }
+
+/* ---------- exercise cards */
+.ex-wrap { background: #fff; border: 1px solid #e3e8ef; border-radius: 18px; padding: 18px 20px; margin: 18px 0 6px 0;
+  box-shadow: 0 6px 20px rgba(16,24,40,.06); }
+.ex-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ex-head h4 { margin: 0; }
+.ex-tag { color: #fff; font-size: .8rem; font-weight: 700; padding: 4px 12px; border-radius: 999px; }
+.ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 14px; }
+.ex-card { display: flex; flex-direction: column; border: 1px solid #e6ebf2; border-radius: 14px; overflow: hidden;
+  background: #fbfcfe; transition: transform .2s, box-shadow .2s; animation: fadeUp .6s ease both; }
+.ex-card:hover { transform: translateY(-4px); box-shadow: 0 10px 24px rgba(16,24,40,.12); }
+.ex-pic { background: linear-gradient(135deg, #eaf3ff, #f6faff); padding: 8px 18px 2px; }
+.ex-svg { width: 100%; height: 96px; }
+.ex-body { padding: 10px 14px 14px; }
+.ex-name { font-weight: 800; font-size: 1rem; color: #0e3d7e; }
+.ex-how { font-size: .86rem; color: #444; margin-top: 4px; line-height: 1.4; }
+.ex-dose { display: inline-block; margin-top: 8px; font-size: .8rem; font-weight: 700; color: #1b64be; background: #eaf3ff;
+  padding: 3px 10px; border-radius: 999px; }
+.ex-safe { margin-top: 14px; font-size: .86rem; background: #fff8e6; border: 1px solid #f5dfa8; color: #6b4d00;
+  padding: 10px 14px; border-radius: 12px; }
+
+/* ---------- symptom check */
+.sym-res { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.sym-big { font-size: 2.2rem; font-weight: 800; line-height: 1; }
+.sym-track { flex: 1; min-width: 200px; height: 12px; background: #edf1f6; border-radius: 999px; overflow: hidden; }
+.sym-fill { height: 100%; border-radius: 999px; transition: width .6s ease; }
+
+/* ---------- session history */
+.hist { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.hist-card { background: #fff; border: 1px solid #e3e8ef; border-radius: 14px; overflow: hidden; animation: fadeUp .5s ease both; }
+.hist-card img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: #000; }
+.hist-card .hb { padding: 8px 10px; font-size: .8rem; color: #444; }
+.hist-card .hg { display: inline-block; font-weight: 800; color: #fff; padding: 1px 8px; border-radius: 999px; margin: 2px 4px 2px 0; font-size: .78rem; }
+
+/* ---------- feature list in the sidebar */
+.feat { font-size: .84rem; margin: 5px 0; display: flex; gap: 7px; }
+.feat span:first-child { flex: 0 0 18px; }
