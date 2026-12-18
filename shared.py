@@ -19,7 +19,7 @@ def theme_toggle():
     only the colours change. The choice is kept while moving between the two pages."""
     ss = st.session_state
     ss.setdefault("dark_mode", False)
-    _, right = st.columns([6, 1])
+    right = st.container(horizontal=True, horizontal_alignment="right", key="theme_row")
     right.toggle("🌙 Dark", value=ss.dark_mode, key="dark_toggle",
                  on_change=lambda: ss.update(dark_mode=ss.dark_toggle), help="Switch between light and dark colours")
     if ss.dark_mode:
@@ -28,6 +28,14 @@ def theme_toggle():
 
 @st.cache_resource(show_spinner="Loading the model (first time only)...")
 def load_engine():
+    # Streamlit calls keras.backend.clear_session() before EVERY rerun (meant for apps that rebuild models).
+    # Our model is built once and cached, so that call only wastes ~0.4 s per click and throws away the
+    # compiled TensorFlow graphs, which then have to be traced again. Turn it off for this app.
+    try:
+        import keras
+        keras.backend.clear_session = lambda *args, **kwargs: None
+    except Exception:
+        pass
     return KneeEngine()
 
 
