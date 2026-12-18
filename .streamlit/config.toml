@@ -4,3 +4,6 @@ base = "light"
 
 [server]
 maxUploadSize = 20
+
+[client]
+showSidebarNavigation = false

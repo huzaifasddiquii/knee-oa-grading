@@ -169,3 +169,44 @@ GUIDANCE = {
 
 URGENT = ("See a doctor urgently if the knee becomes suddenly hot, red and very swollen, if you have fever, "
           "if you cannot put weight on the leg, or after a fall or injury.")
+
+# ---------------------------------------------------------------- knee replacement (implant found on the X-ray)
+IMPLANT = dict(
+    level={"total": "Total knee replacement", "partial": "Partial (unicompartmental) knee replacement"},
+    meaning={
+        "total": ("The X-ray shows a metal knee replacement covering both halves of the joint. During this "
+                  "operation the worn joint surfaces are removed and replaced by metal and plastic parts, so the "
+                  "KL osteoarthritis grade no longer applies to this knee. What matters now is whether the "
+                  "implant stays well fixed and correctly aligned, which your surgeon checks on follow-up X-rays."),
+        "partial": ("The X-ray shows a metal implant on one half of the knee joint only: a partial "
+                    "(unicompartmental) knee replacement, where just the most worn compartment is replaced. The "
+                    "replaced half can no longer be graded on the KL scale. The other, natural half of the knee "
+                    "can still wear over time, which your surgeon follows on later X-rays."),
+    },
+    doctor=[
+        "Keep your follow-up visits with the orthopaedic surgeon; follow-up X-rays check that the implant is "
+        "well fixed and has not loosened or moved.",
+        "Complete the physiotherapy programme after surgery: it restores bending, strength and walking.",
+        "Tell every doctor and dentist that you have a joint replacement, especially before any procedure; "
+        "some may advise antibiotics.",
+        "Take pain medicines and blood thinners only as prescribed in the weeks after surgery.",
+    ],
+    exercise=[
+        "Daily exercises taught by your physiotherapist: knee bending and straightening, quadriceps "
+        "squeezes, straight-leg raises.",
+        "Walking every day, increasing the distance step by step; later cycling and swimming are good.",
+        "Low-impact activities for life: walking, cycling, swimming, golf and dancing are usually fine.",
+    ],
+    avoid=[
+        "High-impact sports (running, jumping, contact sports) unless your surgeon says otherwise.",
+        "Kneeling, deep squatting and floor sitting soon after surgery; ask your surgeon when they are safe.",
+        "Gaining weight: extra weight increases wear of the implant.",
+        "Falls: remove loose rugs, use good lighting and a rail on the stairs.",
+    ],
+    urgent=("Contact your surgeon urgently if the knee becomes red, hot or more swollen, if a wound leaks, "
+            "if you have fever, new severe pain, a feeling that the knee is unstable, or calf pain and swelling."),
+)
+
+HARDWARE_NOTE = ("Metal screws, a plate or wires were found on the X-ray, usually from earlier surgery such as "
+                 "fracture fixation or an osteotomy. The knee was still graded, but metal can hide parts of "
+                 "the joint, so a doctor should confirm the grade.")
