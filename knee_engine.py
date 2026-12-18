@@ -2,9 +2,12 @@
 Core logic of the Knee OA grading app, kept separate from the Streamlit UI so it can be unit-tested.
 
 Pipeline for one uploaded image:
-    decode -> knee check (colour + similarity) -> locate knee(s) (auto-crop / bilateral split)
-    -> CLAHE pre-processing -> DenseNet121 with flip test-time augmentation -> temperature-calibrated
-    probabilities -> Grad-CAM heatmap.
+    decode -> knee check (colour) -> knee replacement check (metal implant) -> knee similarity check
+    -> locate knee(s) (auto-crop / bilateral split) -> CLAHE pre-processing -> DenseNet121 with flip
+    test-time augmentation -> temperature-calibrated probabilities -> Grad-CAM heatmap
+    -> joint space width measurement.
+A knee with a replacement is not graded (the KL scale no longer applies); the other knee of a
+two-knee X-ray still is.
 """
 import json
 import os
@@ -14,6 +17,9 @@ import numpy as np
 import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
+
+import implant
+import joint_space
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(APP_DIR, "model")
@@ -247,16 +253,74 @@ class KneeEngine:
         heat = cv2.applyColorMap(np.uint8(255 * cam), cv2.COLORMAP_JET)[:, :, ::-1]
         return np.uint8((1 - alpha) * np.stack([gray] * 3, axis=-1) + alpha * heat)
 
+    # ------------------------------------------------------------ knee replacement check
+    @staticmethod
+    def _metal_free(region, mask):
+        """The region with its metal painted over by the surrounding bone (to compare it with knee X-rays)."""
+        return cv2.inpaint(region, cv2.dilate(mask, np.ones((7, 7), np.uint8)), 5, cv2.INPAINT_TELEA)
+
+    def _is_replacement(self, d, region):
+        """Metal at the joint AND, once the metal is painted out, the picture looks like a knee X-ray
+        (so bright flat shapes in a drawing or a photo are not mistaken for an implant)."""
+        if not (d["found"] and d["kind"] in ("total", "partial")):
+            return False
+        if self.ood is None:
+            return True
+        return self.status_of(float(self.similarity([self._metal_free(region, d["mask"])])[0])) != "reject"
+
+    def _implant_entry(self, gray, box, label, d):
+        x, y, w, h = box
+        crop = gray[y:y + h, x:x + w]
+        s = 448 / max(crop.shape)
+        small = cv2.resize(crop, (max(1, round(crop.shape[1] * s)), max(1, round(crop.shape[0] * s))), interpolation=cv2.INTER_AREA)
+        mask = cv2.resize(d["mask"], (small.shape[1], small.shape[0]), interpolation=cv2.INTER_NEAREST)
+        return dict(box=box, label=label, status="ok", probs=None, cam=None,
+                    implant=dict(kind=d["kind"], side=d["side"], area=d["area"]),
+                    original=small, outlined=implant.outline(small, mask))
+
+    def find_replacements(self, gray):
+        """Knee-replacement layout of an upload, or None if there is no replacement.
+        Handles one knee, or two knees side by side where one or both have been replaced."""
+        g, x0, y0 = self.trim_borders(gray)
+        h, w = g.shape
+        whole = implant.detect(g)
+        if w / h >= 1.15:
+            # two knees side by side? A replacement of ONE knee leaves no metal on the centre line
+            centre = whole["mask"][:, int(0.47 * w):int(0.53 * w)] if whole["mask"] is not None else None
+            if centre is None or (centre > 0).mean() < 0.01:
+                halves = [(0, g[:, : w // 2]), (w // 2, g[:, w // 2:])]
+                found = [implant.detect(half) for _, half in halves]
+                replaced = [self._is_replacement(d, half) for d, (_, half) in zip(found, halves)]
+                if any(replaced):
+                    knees = []
+                    for (hx, half), d, rep, lab in zip(halves, found, replaced, ("Knee on the left of the image", "Knee on the right of the image")):
+                        if rep:
+                            knees.append(self._implant_entry(gray, (x0 + hx, y0, half.shape[1], h), lab, d))
+                        else:
+                            best = self._best_square(half)
+                            if best is not None and self.status_of(best[3]) != "reject":
+                                knees.append(dict(box=(x0 + hx + best[0], y0 + best[1], best[2], best[2]), score=best[3],
+                                                  status=self.status_of(best[3]), label=lab))
+                    return dict(mode="bilateral" if len(knees) == 2 else "single", whole_score=None, knees=knees)
+        if self._is_replacement(whole, g):
+            return dict(mode="single", whole_score=None,
+                        knees=[self._implant_entry(gray, (x0, y0, w, h), "Knee", whole)])
+        return None
+
     # ------------------------------------------------------------ full analysis of one upload
     def analyse(self, file_bytes, force=False):
-        """Returns dict(status, reason, mode, whole_score, knees=[...with probs, cam, gray, original]).
+        """Returns dict(status, reason, mode, whole_score, knees=[...], gray).
+        Graded knees carry probs, cam, gray, original, jsw (joint space) and hardware (screws/plates seen);
+        replaced knees carry implant (kind, side) and outlined instead of probs.
         status: "ok", "warn" or "reject". With force=True a rejected image is graded as a whole."""
         gray, sat = self.decode(file_bytes)
         colour_pic = sat > COLOUR_LIMIT
         if colour_pic and not force:
             return dict(status="reject", reason="it is a <b>colour picture</b>, while X-rays are black and white",
                         mode="reject", whole_score=None, knees=[], gray=gray)
-        loc = self.locate_knees(gray)
+        loc = None if colour_pic else self.find_replacements(gray)
+        if loc is None:
+            loc = self.locate_knees(gray)
         if loc["mode"] == "reject":
             if not force:
                 return dict(status="reject", mode="reject", whole_score=loc["whole_score"], knees=[], gray=gray,
@@ -265,11 +329,16 @@ class KneeEngine:
             loc["knees"] = [dict(box=(x0, y0, g.shape[1], g.shape[0]), score=loc["whole_score"],
                                  status="reject", label="Whole image (forced)")]
         for k in loc["knees"]:
+            if "implant" in k:
+                continue
             x, y, w, h = k["box"]
             crop = gray[y:y + h, x:x + w]
+            metal = implant.detect(crop)
+            k["hardware"] = metal["found"] and metal["kind"] == "hardware"
             k["original"] = cv2.resize(crop, (self.size, self.size), interpolation=cv2.INTER_AREA)
             k["gray"], rgb = self.model_input(crop)
             k["probs"], k["cam"] = self.predict(rgb)
+            k["jsw"] = joint_space.measure(k["gray"])
         if colour_pic:                       # graded only because the user forced it
             for k in loc["knees"]:
                 k["status"] = "reject"

@@ -166,6 +166,23 @@ Measured on the local copy of the test split (1,651 X-rays). Every setting was c
 
 ---
 
+## ✨ Extra features (beyond KL grading)
+
+| Feature | What it does | How it works |
+|---|---|---|
+| 🔩 **Knee replacement check** | Spots a **total** or **partial (unicompartmental)** knee replacement, outlines the metal and skips the KL grade (it no longer applies to a replaced joint). Screws or plates from earlier surgery are reported as *metal hardware* and the knee is still graded. On a two-knee X-ray with one replaced knee, the other knee is graded normally. | Rule-based image analysis (`implant.py`): metal shows as large, flat, very bright areas with sharp edges. Their position (on the joint line or not), shape (straight screw/plate or not) and which half of the joint they cover decide the type. Once the metal is painted out, the picture must still look like a knee X-ray, so bright drawings are not mistaken for implants. |
+| 📏 **Joint space measurement** | Measures the dark gap between femur and tibia on **both sides** of the joint, draws it on the X-ray and flags one-sided narrowing (inner / medial vs outer / lateral when the knee side is known). | Classic image processing (`joint_space.py`): sub-pixel bone edges on each column, narrow end (25th percentile) per side, shown as % of the median healthy (KL 0) knee. |
+| 📈 **Follow-up comparison** | Second page: upload an earlier and a later X-ray of the same knee; the app reports *progressed / stable / lower grade / replaced since* with grade, severity score and joint space changes, plus a one-page comparison PDF. | Both X-rays go through the same pipeline; changes below the measurement noise are not flagged. |
+| 🧾 **Patient details + 3 languages** | Optional name, age, sex, knee, X-ray date and referring doctor in the PDF; the care guide can be printed in **English, हिंदी (Hindi) or मराठी (Marathi)**. | Translated guide in `guidance_i18n.py`; Noto Sans Devanagari font with HarfBuzz text shaping in the PDF. Nothing is stored. |
+
+**Checks on the test data** (scripts in `scripts/`, tests in `tests/test_features.py`):
+
+- Knee replacement check on **2,477 real test + validation X-rays without implants: 0 false replacements** (the only 2 metal findings were real screws/plates, correctly labelled *hardware*).
+- On 900 X-rays with **synthetic** implants painted on (total, partial left, partial right): **84%** found with the right type and side; misses are washed-out X-rays where the bone is almost as white as metal. Real post-operative X-rays should still be tested before clinical use.
+- Joint space on 1,649 test X-rays: the narrowest side averages **~80%** of a healthy knee for KL 0–2 and **~50%** for KL 3–4 (Spearman ρ = −0.40 with KL grade), and for KL ≥ 2 the narrower side is the **inner (medial)** side in **84%** of knees, as expected for knee osteoarthritis.
+
+---
+
 ## 🔥 Explainability: Grad-CAM
 
 Real predictions from the deployed model on test images. Red marks the regions that drove the decision; it focuses on the **joint space and its margins**, where osteophytes and narrowing appear.
@@ -299,10 +316,16 @@ Upload any knee X-ray (PNG/JPG), or click one of the **KL 0–KL 4 sample button
 
 ```
 knee-oa-grading/
-├── app.py                      # Streamlit UI
-├── knee_engine.py              # model, knee check, auto-crop, TTA + calibration, Grad-CAM
-├── report.py                   # PDF report (fpdf2): result page + care-guide page per knee
-├── guidance.py                 # patient-friendly advice for each KL grade
+├── app.py                      # Streamlit UI: grade one X-ray
+├── pages/compare.py            # Streamlit UI: follow-up comparison of two X-rays
+├── shared.py                   # model loader + helpers shared by both pages
+├── knee_engine.py              # model, knee check, implant check, auto-crop, TTA + calibration, Grad-CAM
+├── implant.py                  # knee replacement / metal hardware detection
+├── joint_space.py              # joint space width measurement (medial vs lateral)
+├── report.py                   # PDF reports (fpdf2): result + care guide per knee, comparison page
+├── guidance.py                 # patient-friendly advice for each KL grade and after knee replacement
+├── guidance_i18n.py            # the same advice in Hindi and Marathi
+├── scripts/calibrate_jsw.py    # joint space reference values and checks on the test set
 ├── requirements.txt / requirements-dev.txt
 ├── model/
 │   ├── knee_oa_weights_fp16.npz   # trained DenseNet121 weights (fp16, ~13 MB)
@@ -312,13 +335,13 @@ knee-oa-grading/
 ├── samples/                    # 5 sample X-rays (KL 0–4) for the "Try a sample" buttons
 ├── tests/                      # pytest unit tests + Streamlit AppTest smoke test
 ├── .github/workflows/tests.yml # runs the tests on every push
-├── assets/                     # README figures
+├── assets/                     # README figures, style.css, fonts/ (Noto Sans Devanagari, OFL licence)
 └── .streamlit/config.toml
 ```
 
 The model is stored as compact fp16 weights; `knee_engine.py` rebuilds the architecture in code and loads them with `set_weights` (verified identical predictions).
 
-**Run the tests:** `python -m pip install -r requirements-dev.txt` then `python -m pytest -q` (18 tests, about a minute).
+**Run the tests:** `python -m pip install -r requirements-dev.txt` then `python -m pytest -q` (34 tests, about a minute).
 
 ---
 

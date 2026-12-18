@@ -4,7 +4,6 @@ Upload a knee X-ray -> knee check -> KL grade (0-4) with calibrated confidence, 
 Run locally with:  python -m streamlit run app.py
 The model / image logic lives in knee_engine.py (unit-tested in tests/); the PDF is built in report.py.
 """
-import base64
 import html
 import os
 import time
@@ -14,247 +13,21 @@ import numpy as np
 import streamlit as st
 import streamlit.components.v1 as components
 
-from knee_engine import APP_DIR, KneeEngine
+import guidance
+import joint_space
+from guidance_i18n import LANGUAGES
+from knee_engine import APP_DIR
 from report import build_report
+from shared import STYLE, GRADE_COLOURS, IMPLANT_COLOUR, b64, knee_side_for, load_engine, text_on, to_png
 
-GRADE_COLOURS = {"0": "#2e7d32", "1": "#9e9d24", "2": "#f9a825", "3": "#ef6c00", "4": "#c62828"}
 SAMPLE_DIR = os.path.join(APP_DIR, "samples")
 
 st.set_page_config(page_title="Knee OA Grading · AI X-ray Analysis", page_icon="🦴", layout="wide",
                    initial_sidebar_state="expanded")
 
 
-@st.cache_resource(show_spinner="Loading the model (first time only)...")
-def load_engine():
-    return KneeEngine()
-
-
 # ---------------------------------------------------------------- styling
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-html, body, [class*="css"], .stMarkdown, .stButton button { font-family: 'Inter', sans-serif; }
-#MainMenu, footer, [data-testid="stToolbar"] { visibility: hidden; }
-.block-container { padding-top: 3.2rem; padding-bottom: 2rem; max-width: 1250px; }
-
-.hero { background: linear-gradient(120deg, #0e3d7e 0%, #1b64be 55%, #338ced 100%);
-        border-radius: 20px; padding: 30px 36px; color: #fff; margin-bottom: 22px;
-        box-shadow: 0 10px 30px rgba(14,61,126,.25); }
-.hero h1 { color: #fff; font-size: 2.3rem; font-weight: 800; margin: 0 0 6px 0; padding: 0; }
-.hero p  { color: #dbe9fb; font-size: 1.05rem; margin: 0 0 18px 0; max-width: 760px; }
-.chips { display: flex; gap: 10px; flex-wrap: wrap; }
-.chip  { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.28);
-         padding: 6px 14px; border-radius: 999px; font-size: .88rem; color: #fff; }
-.chip b { color: #fff; }
-
-.card { background: #fff; border: 1px solid #e6e9ef; border-radius: 16px; padding: 20px 22px;
-        box-shadow: 0 2px 10px rgba(16,24,40,.04); height: 100%; }
-.card h4 { margin: 0 0 12px 0; font-size: 1.05rem; color: #191919; }
-.step { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
-.step .num { flex: 0 0 30px; height: 30px; border-radius: 50%; background: #e8f1fd; color: #1b64be;
-             font-weight: 700; display: flex; align-items: center; justify-content: center; }
-.step .t { font-weight: 600; color: #191919; }
-.step .d { color: #666; font-size: .9rem; }
-.muted { color: #666; font-size: .9rem; }
-
-.result { border-radius: 18px; padding: 24px 26px; border: 1px solid #e6e9ef; background: #fff;
-          box-shadow: 0 6px 20px rgba(16,24,40,.06); margin: 8px 0 18px 0; }
-.res-row { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
-.badge { width: 86px; height: 86px; border-radius: 22px; display: flex; flex-direction: column;
-         align-items: center; justify-content: center; font-weight: 800; flex: 0 0 86px; }
-.badge .n { font-size: 2.4rem; line-height: 1; }
-.badge .l { font-size: .72rem; letter-spacing: .08em; opacity: .9; }
-.res-text { flex: 1 1 380px; }
-.res-text .k { font-size: .8rem; letter-spacing: .1em; color: #666; font-weight: 600; text-transform: uppercase; }
-.res-text h2 { margin: 2px 0 4px 0; padding: 0; font-size: 1.75rem; font-weight: 800; }
-.res-text p { margin: 0; color: #444; }
-.conf { text-align: right; flex: 0 0 170px; }
-.conf .v { font-size: 2.3rem; font-weight: 800; color: #191919; line-height: 1.1; }
-.conf .c { display: inline-block; margin-top: 6px; padding: 3px 12px; border-radius: 999px;
-           font-size: .8rem; font-weight: 600; }
-
-.scale { display: flex; gap: 6px; margin-top: 20px; }
-.seg { flex: 1; text-align: center; }
-.seg .bar { height: 10px; border-radius: 6px; opacity: .25; }
-.seg.on .bar { opacity: 1; height: 14px; margin-top: -2px; box-shadow: 0 0 0 3px #fff, 0 0 0 5px currentColor; }
-.seg .lab { font-size: .78rem; color: #888; margin-top: 6px; }
-.seg.on .lab { color: #191919; font-weight: 700; }
-
-.prow { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
-.prow .name { flex: 0 0 150px; font-size: .92rem; color: #333; }
-.prow .track { flex: 1; height: 14px; background: #f1f3f6; border-radius: 8px; overflow: hidden; }
-.prow .fill { height: 100%; border-radius: 8px; }
-.prow .val { flex: 0 0 60px; text-align: right; font-weight: 600; font-size: .92rem; color: #191919; }
-.prow.top .name { font-weight: 700; color: #191919; }
-
-.side-title { font-weight: 800; font-size: 1.15rem; margin-bottom: 2px; }
-.mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 4px 0; }
-.mbox { background: #fff; border: 1px solid #e6e9ef; border-radius: 12px; padding: 10px 12px; }
-.mbox .v { font-weight: 800; font-size: 1.15rem; color: #191919; }
-.mbox .k { font-size: .75rem; color: #666; }
-.kl { display: flex; gap: 10px; margin: 8px 0; font-size: .88rem; color: #333; }
-.dot { flex: 0 0 12px; height: 12px; border-radius: 50%; margin-top: 4px; }
-.foot { text-align: center; color: #888; font-size: .85rem; margin-top: 26px; }
-div[data-testid="stFileUploader"] section { border-radius: 14px; border: 2px dashed #b6d5f8; background: #f7fbff; }
-.stTabs [data-baseweb="tab"] { font-weight: 600; }
-/* ---------- animated knee / X-ray background ---------- */
-[data-testid="stAppViewContainer"] {
-  background: radial-gradient(1200px 600px at 85% -10%, #dcebfc 0%, transparent 60%),
-              radial-gradient(900px 500px at -10% 110%, #e3f0ff 0%, transparent 55%),
-              linear-gradient(180deg, #f6f9fe 0%, #eef4fb 100%) !important; }
-[data-testid="stHeader"] { background: transparent !important; }
-[data-testid="stMain"], .main { background: transparent !important; position: relative; z-index: 1; }
-.kbg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
-[data-testid="stElementContainer"]:has(.kbg), .element-container:has(.kbg) { position: absolute; height: 0; margin: 0; }
-.kbg .grid { position: absolute; inset: -40px; opacity: .55;
-  background-image: radial-gradient(#c9dcf3 1.2px, transparent 1.2px); background-size: 26px 26px;
-  animation: gridmove 40s linear infinite; }
-@keyframes gridmove { to { transform: translate(26px, 26px); } }
-.kbg .knee { position: absolute; background: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 210' fill='none' stroke='%231b64be' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M46 0 L46 66 C46 82 26 86 22 99 C18 112 30 121 43 117 C51 114 55 109 60 109 C65 109 69 114 77 117 C90 121 102 112 98 99 C94 86 74 82 74 66 L74 0'/%3E%3Cpath d='M52 20 L52 60 M68 20 L68 60' stroke-opacity='.45'/%3E%3Cpath d='M22 131 C36 126 48 129 60 127 C72 129 84 126 98 131 C101 139 93 146 80 149 L79 210'/%3E%3Cpath d='M22 131 C19 139 27 146 40 149 L41 210'/%3E%3Cpath d='M55 126 L60 119 L65 126' stroke-opacity='.6'/%3E%3Cpath d='M86 152 C92 160 92 190 90 210' stroke-opacity='.5'/%3E%3Cpath d='M24 122 L96 122' stroke-dasharray='3 5' stroke-opacity='.5'/%3E%3C/svg%3E") center/contain no-repeat;
-  animation: drift var(--d) ease-in-out infinite; opacity: var(--o); }
-@keyframes drift { 0%,100% { transform: translate(0,0) rotate(var(--r)); }
-                   50% { transform: translate(var(--x), -26px) rotate(calc(var(--r) + 6deg)); } }
-.kbg .scan { position: absolute; left: 0; right: 0; height: 120px; top: -140px;
-  background: linear-gradient(180deg, transparent, rgba(51,140,237,.10) 45%, rgba(51,140,237,.28) 50%, rgba(51,140,237,.10) 55%, transparent);
-  animation: scan 9s cubic-bezier(.45,0,.55,1) infinite; }
-@keyframes scan { 0% { top: -140px; } 60%,100% { top: 110%; } }
-.kbg .orb { position: absolute; border-radius: 50%; filter: blur(40px); opacity: .45;
-  animation: orb 22s ease-in-out infinite; }
-@keyframes orb { 0%,100% { transform: translate(0,0); } 50% { transform: translate(60px,-40px); } }
-
-/* ---------- why this project ---------- */
-.why { margin-top: 34px; scroll-margin-top: 70px; }
-.eyebrow { font-size: .78rem; letter-spacing: .14em; font-weight: 700; color: #1b64be; text-transform: uppercase; }
-.why h2 { font-size: 1.9rem; font-weight: 800; margin: 4px 0 10px 0; padding: 0; color: #191919; }
-.why .lead { font-size: 1.05rem; color: #333; line-height: 1.7; max-width: 980px; }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 20px 0; }
-.stat { background: #fff; border: 1px solid #e6e9ef; border-radius: 16px; padding: 18px 20px;
-        box-shadow: 0 2px 10px rgba(16,24,40,.04); transition: transform .25s ease, box-shadow .25s ease; }
-.stat:hover { transform: translateY(-4px); box-shadow: 0 12px 28px rgba(16,24,40,.10); }
-.stat .big { font-size: 2.1rem; font-weight: 800; color: #1b64be; line-height: 1.1; }
-.stat .cnt { animation: count 1.8s cubic-bezier(.2,.8,.2,1) .3s forwards; counter-reset: n var(--num); }
-.stat .cnt::before { content: counter(n); }
-.stat .lbl { color: #555; font-size: .9rem; margin-top: 4px; }
-.flow { display: flex; align-items: stretch; gap: 0; margin: 8px 0 22px 0; flex-wrap: wrap; }
-.fstep { flex: 1 1 150px; background: #fff; border: 1px solid #e6e9ef; border-radius: 14px; padding: 14px;
-         text-align: center; font-weight: 600; color: #191919; }
-.fstep .ic { font-size: 1.6rem; display: block; margin-bottom: 4px; }
-.fstep small { display: block; font-weight: 400; color: #666; margin-top: 2px; }
-.farrow { flex: 0 0 34px; display: flex; align-items: center; justify-content: center; color: #338ced;
-          font-size: 1.4rem; animation: nudge 1.6s ease-in-out infinite; }
-@keyframes nudge { 0%,100% { transform: translateX(-3px); opacity: .5; } 50% { transform: translateX(3px); opacity: 1; } }
-.versus { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.vcard { border-radius: 16px; padding: 20px 22px; border: 1px solid; transition: transform .25s ease; }
-.vcard:hover { transform: translateY(-4px); }
-.vcard h4 { margin: 0 0 10px 0; font-size: 1.1rem; }
-.vcard ul { margin: 0; padding-left: 18px; } .vcard li { margin: 7px 0; color: #333; }
-.vgood { background: #f1faf3; border-color: #bfe5c8; } .vgood h4 { color: #1d7a2e; }
-.vbad  { background: #fdf3f3; border-color: #f3c7c7; } .vbad h4  { color: #b42323; }
-.src { font-size: .78rem; color: #888; margin-top: 12px; }
-.rv { animation: fadeUp .7s ease both; }
-@supports (animation-timeline: view()) {
-  .rv { animation: fadeUp linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
-}
-.fstep, .stat, .vcard { animation: fadeUp .7s ease both; }
-@supports (animation-timeline: view()) {
-  .fstep, .stat, .vcard { animation: fadeUp linear both; animation-timeline: view(); animation-range: entry 5% entry 55%; }
-}
-@media (max-width: 900px) { .stats, .versus { grid-template-columns: 1fr; } .farrow { transform: rotate(90deg); flex-basis: 100%; } }
-
-/* ---------- not-a-knee card ---------- */
-@keyframes shake { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(10deg); }
-                   60% { transform: rotate(-6deg); } 80% { transform: rotate(4deg); } }
-.reject { background: #fff; border: 1px solid #f3c7c7; border-left: 6px solid #d32f2f; border-radius: 16px;
-          padding: 22px 24px; box-shadow: 0 6px 20px rgba(180,35,35,.08); animation: fadeUp .5s ease both; }
-.reject .rj-ic { font-size: 2.2rem; display: inline-block; animation: shake .8s ease .3s 1; }
-.reject h3 { color: #b42323; margin: 6px 0 8px 0; padding: 0; font-weight: 800; }
-.reject p { color: #333; margin: 0 0 12px 0; }
-.rj-tips { background: #fdf3f3; border-radius: 10px; padding: 10px 14px; color: #444; font-size: .92rem; }
-
-/* ---------- performance section ---------- */
-.stats.six { grid-template-columns: repeat(6, 1fr); }
-.stats.six .big { font-size: 1.6rem; }
-.delta { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
-.delta.up { background: #e7f6ea; color: #1d7a2e; } .delta.down { background: #fdeaea; color: #b42323; }
-.perf-grid { display: grid; grid-template-columns: 1.1fr 1.2fr 1fr; gap: 16px; margin-top: 16px; }
-.cm { display: grid; grid-template-columns: 48px repeat(5, 1fr); gap: 4px; }
-.cm-lab { font-size: .78rem; color: #666; display: flex; align-items: center; justify-content: center; font-weight: 600; }
-.cm-cell { border-radius: 8px; padding: 8px 2px; text-align: center; line-height: 1.15; transition: transform .2s; }
-.cm-cell:hover { transform: scale(1.08); }
-.cm-cell b { display: block; font-size: .95rem; } .cm-cell span { font-size: .7rem; opacity: .85; }
-.rel-row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
-.rel-bin { flex: 0 0 64px; font-size: .8rem; color: #444; }
-.rel-bars { flex: 1; display: flex; flex-direction: column; gap: 3px; }
-.rel-bar { height: 13px; border-radius: 6px; position: relative; transform-origin: left; animation: grow 1s cubic-bezier(.2,.8,.2,1) both; }
-.rel-bar span { position: absolute; left: 6px; top: -1px; font-size: .68rem; color: #fff; white-space: nowrap; }
-.rel-bar.rb-conf { background: #84b9f3; } .rel-bar.rb-acc { background: #1b64be; }
-.rel-n { flex: 0 0 34px; text-align: right; font-size: .75rem; color: #888; }
-.legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: .8rem; color: #444; }
-.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
-.perf .prow .name { flex-basis: 108px; font-size: .85rem; } .perf .prow .val { flex-basis: 40px; } .perf .prow .track { min-width: 60px; }
-@media (max-width: 1100px) { .perf-grid { grid-template-columns: 1fr; } .stats.six { grid-template-columns: repeat(3, 1fr); } }
-
-/* ---------- grade range line ---------- */
-.range { margin-top: 14px; padding: 10px 14px; background: #f3f8ff; border-radius: 10px; color: #1b3f73; font-size: .95rem;
-         animation: fadeUp .6s ease .5s both; }
-
-/* ---------- animations ---------- */
-@keyframes fadeUp   { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
-@keyframes gradient { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
-@keyframes floaty   { 0%,100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-6px) rotate(8deg); } }
-@keyframes pop      { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
-@keyframes grow     { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes pulse    { 0% { box-shadow: 0 0 0 0 var(--pc); } 70% { box-shadow: 0 0 0 12px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
-@keyframes shine    { from { left: -60%; } to { left: 130%; } }
-@keyframes blob     { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-30px,20px) scale(1.15); } }
-@property --num { syntax: '<integer>'; initial-value: 0; inherits: false; }
-@keyframes count    { to { --num: var(--target); } }
-
-.hero { position: relative; overflow: hidden; background-size: 220% 220%;
-        background-image: linear-gradient(120deg, #0e3d7e, #1b64be, #338ced, #1757ac);
-        animation: gradient 12s ease infinite, fadeUp .7s ease both; }
-.hero::before, .hero::after { content: ""; position: absolute; border-radius: 50%; filter: blur(2px);
-        background: rgba(255,255,255,.08); animation: blob 9s ease-in-out infinite; }
-.hero::before { width: 260px; height: 260px; right: -60px; top: -80px; }
-.hero::after  { width: 160px; height: 160px; right: 220px; bottom: -90px; animation-delay: -4s; }
-.hero .bone { display: inline-block; animation: floaty 3.5s ease-in-out infinite; }
-.hero .shine { position: absolute; top: 0; width: 40%; height: 100%; pointer-events: none;
-        background: linear-gradient(100deg, transparent, rgba(255,255,255,.18), transparent);
-        animation: shine 3.2s ease-in-out .6s 1 both; }
-.chip { transition: all .25s ease; animation: fadeUp .6s ease both; }
-.chip:nth-child(1){animation-delay:.15s} .chip:nth-child(2){animation-delay:.25s} .chip:nth-child(3){animation-delay:.35s}
-.chip:nth-child(4){animation-delay:.45s} .chip:nth-child(5){animation-delay:.55s}
-.chip:hover { background: rgba(255,255,255,.28); transform: translateY(-2px); }
-
-.card { transition: transform .25s ease, box-shadow .25s ease; animation: fadeUp .7s ease .2s both; }
-.card:hover { transform: translateY(-4px); box-shadow: 0 12px 28px rgba(16,24,40,.10); }
-.step { animation: fadeUp .6s ease both; }
-.step:nth-of-type(1){animation-delay:.35s} .step:nth-of-type(2){animation-delay:.5s} .step:nth-of-type(3){animation-delay:.65s}
-
-.result { animation: fadeUp .6s ease both; }
-.badge  { animation: pop .7s cubic-bezier(.2,.9,.3,1.3) .15s both, pulse 2.2s ease-out .9s 2; }
-.res-text h2 { animation: fadeUp .6s ease .25s both; }
-.count { animation: count 1.3s cubic-bezier(.2,.8,.2,1) .2s forwards; counter-reset: n var(--num); }
-.count::before { content: counter(n); }
-.seg .bar { transition: all .3s ease; }
-.seg:hover .bar { opacity: .7; }
-.seg.on .bar { animation: pulse 2s ease-out 1s infinite; } .seg.on .bar { box-shadow: 0 0 0 3px #fff, 0 0 0 5px currentColor; }
-.prow .fill { transform-origin: left; animation: grow 1.1s cubic-bezier(.2,.8,.2,1) both; }
-.prow:nth-child(2) .fill{animation-delay:.08s} .prow:nth-child(3) .fill{animation-delay:.16s}
-.prow:nth-child(4) .fill{animation-delay:.24s} .prow:nth-child(5) .fill{animation-delay:.32s}
-.prow { transition: background .2s; border-radius: 8px; padding: 2px 6px; }
-.prow:hover { background: #f6f8fb; }
-.mbox { transition: transform .2s ease, border-color .2s ease; }
-.mbox:hover { transform: translateY(-2px); border-color: #84b9f3; }
-.stButton button { transition: all .2s ease !important; border-radius: 10px !important; }
-.stButton button:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(27,100,190,.18); }
-div[data-testid="stFileUploader"] section { transition: all .25s ease; }
-div[data-testid="stFileUploader"] section:hover { border-color: #338ced; background: #eef6ff; box-shadow: 0 0 0 4px rgba(51,140,237,.12); }
-[data-testid="stImage"] img { border-radius: 14px; transition: transform .3s ease; animation: fadeUp .6s ease both; }
-[data-testid="stImage"] img:hover { transform: scale(1.02); }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-</style>
-""", unsafe_allow_html=True)
+st.markdown(f"<style>{STYLE}</style>", unsafe_allow_html=True)
 
 st.markdown("<div class='kbg'><div class='grid'></div><div class='orb' style='width:420px;height:420px;left:60%;top:10%;background:#b6d5f8'></div><div class='orb' style='width:360px;height:360px;left:10%;top:55%;background:#cce3fd;animation-delay:-9s'></div><div class='knee' style='left:24%;top:58%;width:230px;height:402px;--r:-12deg;--d:26s;--o:.16;--x:30px'></div><div class='knee' style='left:80%;top:8%;width:260px;height:455px;--r:14deg;--d:32s;--o:.14;--x:-30px'></div><div class='knee' style='left:70%;top:66%;width:190px;height:332px;--r:-6deg;--d:24s;--o:.14;--x:24px'></div><div class='knee' style='left:38%;top:-6%;width:150px;height:262px;--r:20deg;--d:28s;--o:.12;--x:-20px'></div><div class='knee' style='left:52%;top:78%;width:170px;height:297px;--r:8deg;--d:30s;--o:.13;--x:26px'></div><div class='knee' style='left:90%;top:44%;width:140px;height:245px;--r:-18deg;--d:22s;--o:.13;--x:-24px'></div><div class='scan'></div></div>", unsafe_allow_html=True)
 
@@ -269,22 +42,9 @@ ss.setdefault("sample", None)
 ss.setdefault("up_key", 0)
 
 
-def text_on(colour):
-    return "#191919" if colour in ("#f9a825", "#9e9d24") else "#ffffff"
-
-
 def pick_sample(g):
     ss.sample = g
     ss.up_key += 1            # clears any uploaded file
-
-
-def to_png(img):
-    ok, buf = cv2.imencode(".png", img[:, :, ::-1] if img.ndim == 3 else img)
-    return buf.tobytes()
-
-
-def b64(img):
-    return base64.b64encode(to_png(img)).decode()
 
 
 def confidence_level(conf):
@@ -360,14 +120,30 @@ with left:
     for c, (g, n) in zip(cols, CLASSES.items()):
         c.button(f"KL {g}", key=f"s{g}", help=f"Sample X-ray graded KL {g} ({n})", on_click=pick_sample, args=(g,), width="stretch",
                  type="primary" if ss.sample == g else "secondary")
+    with st.expander("🧾 Patient details & report language (optional)"):
+        st.markdown("<div class='muted'>Used only to fill in the PDF report and to name the knee's inner / outer "
+                    "side. Nothing is saved.</div>", unsafe_allow_html=True)
+        p1, p2 = st.columns(2)
+        p1.text_input("Patient name", key="p_name")
+        p2.text_input("Age", key="p_age", max_chars=3)
+        p3, p4 = st.columns(2)
+        p3.selectbox("Sex", ["Not specified", "Female", "Male", "Other"], key="p_sex")
+        p4.selectbox("Which knee?", ["Not specified", "Right", "Left"], key="p_side",
+                     help="Used to tell the inner (medial) side from the outer (lateral) side. For an X-ray of both "
+                          "knees the app works this out itself.")
+        p5, p6 = st.columns(2)
+        p5.date_input("X-ray date", value=None, key="p_date", format="DD/MM/YYYY")
+        p6.text_input("Referred by (doctor)", key="p_doctor")
+        st.selectbox("Care guide language in the PDF", list(LANGUAGES), format_func=LANGUAGES.get, key="p_lang")
+    st.page_link("pages/compare.py", label="**Compare two X-rays of the same knee (follow-up)** →", icon="📈")
 with right:
     st.markdown("""<div class='card'><h4>How it works</h4>
-      <div class='step'><div class='num'>1</div><div><div class='t'>Enhance</div>
-        <div class='d'>Checks it is a knee X-ray, finds the knee(s), then grayscale, 224×224 and CLAHE to sharpen the joint space.</div></div></div>
+      <div class='step'><div class='num'>1</div><div><div class='t'>Check &amp; enhance</div>
+        <div class='d'>Checks it is a knee X-ray, spots a knee replacement (metal implant), finds the knee(s), then grayscale, 224×224 and CLAHE to sharpen the joint space.</div></div></div>
       <div class='step'><div class='num'>2</div><div><div class='t'>Classify</div>
         <div class='d'>A fine-tuned CNN (plus a mirrored copy) gives a calibrated probability for each KL grade 0–4.</div></div></div>
       <div class='step' style='margin-bottom:0'><div class='num'>3</div><div><div class='t'>Explain</div>
-        <div class='d'>Grad-CAM shows which regions drove the decision; download everything as a PDF report.</div></div></div>
+        <div class='d'>Grad-CAM shows which regions drove the decision, the joint space is measured on both sides, and everything goes into a PDF report.</div></div></div>
     </div>""", unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- analysis
@@ -386,20 +162,24 @@ if file_bytes is not None:
     try:
         if ss.get("an_key") != (key, force):          # run (and animate) only for a new image
             with st.status("Analysing the X-ray...", expanded=True) as status:
-                st.write("🔍 Checking that this is a knee X-ray and locating the knee(s)...")
+                st.write("🔍 Checking that this is a knee X-ray, looking for a knee replacement and locating the knee(s)...")
                 result = engine.analyse(file_bytes, force=force)
                 if not result["knees"]:
                     status.update(label="Not a knee X-ray, grading skipped", state="error", expanded=False)
                 else:
                     if result["mode"] == "bilateral":
-                        st.write("🦵🦵 Found two knees, grading each one separately")
+                        st.write("🦵🦵 Found two knees, analysing each one separately")
                     elif result["mode"] == "crop":
                         st.write("✂️ Auto-cropped the image around the knee joint")
-                    st.write("✨ Enhanced contrast with CLAHE")
-                    time.sleep(0.3)
-                    st.write(f"🧠 Ran {info['model_name']} on the X-ray and its mirror image (test-time augmentation)")
-                    time.sleep(0.3)
-                    st.write("🔥 Computed the Grad-CAM heatmap")
+                    if any("implant" in k for k in result["knees"]):
+                        st.write("🔩 Found a knee replacement (metal implant): that knee is not graded on the KL scale")
+                    if any("implant" not in k for k in result["knees"]):
+                        st.write("✨ Enhanced contrast with CLAHE")
+                        time.sleep(0.3)
+                        st.write(f"🧠 Ran {info['model_name']} on the X-ray and its mirror image (test-time augmentation)")
+                        time.sleep(0.3)
+                        st.write("🔥 Computed the Grad-CAM heatmap")
+                        st.write("📏 Measured the joint space on both sides")
                     status.update(label="Analysis complete", state="complete", expanded=False)
             ss.an_key, ss.an_out, fresh = (key, force), result, True
         else:
@@ -450,7 +230,7 @@ elif result is not None:
             cv2.putText(full, f"#{i + 1}", (x + 3 * t, y + 12 * t), cv2.FONT_HERSHEY_SIMPLEX, t / 2.2, (51, 140, 237), t)
         a, b = st.columns([1, 2.2], gap="large")
         a.image(full, caption="Where the app looked", width="stretch")
-        msg = ("Two knees were found in this X-ray, so each one is graded <b>separately</b> below. "
+        msg = ("Two knees were found in this X-ray, so each one is analysed <b>separately</b> below. "
                "In radiology the patient's <b>right</b> knee is usually shown on the <b>left</b> of the image."
                if multi else
                "The upload was larger than a knee close-up, so the app <b>automatically cropped</b> the knee joint "
@@ -460,6 +240,40 @@ elif result is not None:
 
     report_items = []
     for i, k in enumerate(knees):
+        knee_side = knee_side_for(k, result["mode"], ss.get("p_side"))
+        label = f"#{i + 1} · {k['label']}" if multi else source
+        if "implant" in k:
+            # -------------------------------------------------------- knee replacement: no KL grade
+            imp = k["implant"]
+            names = joint_space.side_names(knee_side)
+            kind_txt = "Total knee replacement" if imp["kind"] == "total" else "Partial knee replacement"
+            where = ("Metal parts cover <b>both halves</b> of the knee joint (femoral component above, tibial "
+                     "component below)." if imp["kind"] == "total" else
+                     f"Metal covers <b>one half</b> of the joint only: the <b>{names[imp['side']]}</b> "
+                     "(unicompartmental replacement).")
+            st.markdown(f"""
+            <div class='result' style='border-top:6px solid {IMPLANT_COLOUR}'>
+              <div class='res-row'>
+                <div class='badge' style='background:{IMPLANT_COLOUR};color:#fff;--pc:{IMPLANT_COLOUR}88'><div class='l'>IMPLANT</div><div class='n' style='font-size:1.9rem'>🔩</div></div>
+                <div class='res-text'><div class='k'>Knee replacement check · {label}</div>
+                  <h2 style='color:{IMPLANT_COLOUR}'>{kind_txt} detected</h2>
+                  <p>{where} The worn joint surfaces were replaced during surgery, so the <b>KL osteoarthritis
+                  grade does not apply</b> to this knee and was not computed.</p></div>
+              </div>
+            </div>""", unsafe_allow_html=True)
+            a, b = st.columns([0.8, 1.3], gap="large")
+            a.image(k["outlined"], caption="Metal implant outlined in blue", width="stretch")
+            gi = guidance.IMPLANT
+            b.markdown("<div class='card'><h4>🩺 What this means for the patient</h4>"
+                       f"<div class='muted' style='color:#333;font-size:.98rem'>{gi['meaning'][imp['kind']]}</div>"
+                       "<ul style='margin:10px 0 0 0'>" + "".join(f"<li>{t}</li>" for t in gi["doctor"][:2] + gi["avoid"][:1]) +
+                       "</ul><div class='muted' style='margin-top:8px'>The full after-surgery care guide is in the PDF report. "
+                       "The check is rule-based: metal shows as large, flat, very bright areas with sharp edges at the joint "
+                       "line, which tells a joint replacement apart from screws or plates. It does not judge whether the "
+                       "implant is loose; that needs a surgeon.</div></div>", unsafe_allow_html=True)
+            report_items.append(dict(label=k["label"], implant=imp, outlined=k["outlined"], knee_side=knee_side))
+            continue
+
         probs = k["probs"]
         order = np.argsort(probs)[::-1]
         grade, conf = str(int(order[0])), float(probs[order[0]])
@@ -470,7 +284,6 @@ elif result is not None:
         r_lo, r_hi, r_p = grade_range(probs, grade)
         range_text = f"{100 * r_p:.1f}% sure the grade is between KL {r_lo} and KL {r_hi}"
         headline = "Normal knee (no osteoarthritis)" if grade == "0" else f"{CLASSES[grade]} osteoarthritis"
-        label = f"#{i + 1} · {k['label']}" if multi else source
         scale = "".join(
             f"<div class='seg{' on' if g == grade else ''}' style='color:{GRADE_COLOURS[g]};--pc:{GRADE_COLOURS[g]}88'>"
             f"<div class='bar' style='background:{GRADE_COLOURS[g]}'></div><div class='lab'>KL {g} · {n}</div></div>"
@@ -491,6 +304,8 @@ elif result is not None:
           true for {T_["within_one"] * 100 if T_ else 96:.0f}% of the {M['n']} test X-rays)</span></div>
         </div>""", unsafe_allow_html=True)
 
+        if k.get("hardware"):
+            st.info(f"🔩 {guidance.HARDWARE_NOTE}")
         if k["status"] == "reject":
             st.warning("You chose to analyse this image although it did not pass the knee X-ray check, "
                        "so this grade may be meaningless.")
@@ -514,7 +329,43 @@ elif result is not None:
             st.markdown(f"<div class='muted'>{'✅' if ok else '❌'} Ground truth for this sample is <b>KL {ss.sample}</b>"
                         f"{' (correct)' if ok else ''}.</div>", unsafe_allow_html=True)
 
-        t1, t2, t3 = st.tabs(["🔥 Grad-CAM explanation", "📊 Grade probabilities", "🩻 Original vs enhanced"])
+        t1, t4, t2, t3 = st.tabs(["🔥 Grad-CAM explanation", "📏 Joint space", "📊 Grade probabilities", "🩻 Original vs enhanced"])
+        with t4:
+            jsw = k.get("jsw")
+            a, c = st.columns([1, 1.15], gap="large")
+            a.image(joint_space.draw(k["gray"], jsw, knee_side), caption="Measured joint space (the dark gap between the bones)",
+                    width="stretch")
+            if not jsw:
+                c.warning("The joint space could not be measured on this X-ray (the bone edges are not clear enough).")
+            else:
+                names = joint_space.side_names(knee_side)
+                rows = ""
+                for side in ("left", "right"):
+                    if side not in jsw["sides"]:
+                        continue
+                    v = jsw["sides"][side]
+                    state, colr = (("Normal width", "#1d7a2e") if v["pct"] >= 75 else
+                                   ("Mild narrowing", "#9a5b00") if v["pct"] >= 55 else ("Marked narrowing", "#b42323"))
+                    rows += (f"<div style='display:flex;justify-content:space-between;margin-top:10px'>"
+                             f"<b>{names[side].capitalize()}</b><span style='color:{colr};font-weight:700'>{state}</span></div>"
+                             f"<div class='prow' style='margin-top:4px'><div class='track'><div class='fill' style='width:{min(v['pct'], 130) / 1.3:.0f}%;background:{colr}'></div></div>"
+                             f"<div class='val'><b>{v['pct']:.0f}%</b></div></div>")
+                verdict = ""
+                if jsw.get("ratio") is not None and jsw["ratio"] < 0.8:
+                    verdict = (f"<div style='margin-top:10px'>⚠️ The <b>{names[jsw['narrower']]}</b> is clearly narrower "
+                               f"than the other side ({100 * jsw['ratio']:.0f}% of it). Narrowing on one side is typical of "
+                               "osteoarthritis, most often on the inner (medial) side.</div>")
+                elif jsw.get("ratio") is not None:
+                    verdict = "<div style='margin-top:10px'>✅ Both sides have a similar joint space.</div>"
+                c.markdown(f"<div class='card'><h4>📏 Joint space width</h4>{rows}{verdict}"
+                           "<div class='muted' style='margin-top:10px'>Measured automatically from the bone edges (no extra AI "
+                           "model) and shown as a percentage of the typical width of a healthy (KL 0) knee in the test set. "
+                           "Cartilage is invisible on X-rays, so a thinner dark gap means cartilage loss. On 1,649 test X-rays "
+                           "the narrowest side averaged about 80% for KL 0–2 and about 50% for KL 3–4. Approximate: "
+                           "knee position and image quality affect it.</div></div>", unsafe_allow_html=True)
+                if knee_side is None and not multi:
+                    c.markdown("<div class='muted'>Tip: choose <b>Which knee?</b> in Patient details to see inner / outer side names.</div>",
+                               unsafe_allow_html=True)
         with t1:
             a, b, c = st.columns([1, 1, 0.9], gap="large")
             with c:
@@ -577,10 +428,15 @@ elif result is not None:
 
         report_items.append(dict(label=k["label"], grade=grade, probs=probs, gray=k["gray"],
                                  heat=engine.overlay(k["gray"], k["cam"], 0.4), severity=severity,
-                                 confidence_level=level, range_text=range_text))
+                                 confidence_level=level, range_text=range_text, jsw=k.get("jsw"),
+                                 hardware=k.get("hardware"), knee_side=knee_side))
 
     # ------------------------------------------------------------ PDF report
-    if ss.get("pdf_key") != ss.an_key:
+    patient = dict(name=ss.get("p_name", ""), age=ss.get("p_age", ""), sex=ss.get("p_sex"), side=ss.get("p_side"),
+                   date=ss["p_date"].strftime("%d %b %Y") if ss.get("p_date") else "", doctor=ss.get("p_doctor", ""))
+    lang = ss.get("p_lang", "en")
+    pdf_key = (ss.an_key, tuple(sorted(patient.items())), lang)
+    if ss.get("pdf_key") != pdf_key:
         notes = {"crop": "The knee joint was cropped automatically from a larger image before grading.",
                  "bilateral": "Two knees were found; each knee has its own page."}
         check_note = notes.get(result["mode"], "")
@@ -589,15 +445,17 @@ elif result is not None:
         if result["status"] == "reject":
             check_note += " The image did not pass the knee X-ray check and was graded on request only."
         ss.pdf_bytes = build_report(report_items, CLASSES, info["descriptions"],
-                                    html.unescape(source), PERF, check_note.strip())
-        ss.pdf_key = ss.an_key
+                                    html.unescape(source), PERF, check_note.strip(), patient, lang)
+        ss.pdf_key = pdf_key
     st.markdown("<div style='height:6px'></div>", unsafe_allow_html=True)
     pc1, pc2 = st.columns([1, 2.2])
-    pc1.download_button("📄 Download PDF report", ss.pdf_bytes, file_name="knee_xray_report.pdf",
+    fname = "knee_xray_report" + ("_" + "".join(ch for ch in patient["name"] if ch.isalnum()) if patient["name"] else "") + ".pdf"
+    pc1.download_button("📄 Download PDF report", ss.pdf_bytes, file_name=fname,
                         mime="application/pdf", type="primary", width="stretch", key="dl_pdf")
     pc2.markdown("<div class='muted' style='padding-top:8px'>For each knee: the AI result (grade, confidence, "
-                 "X-ray, Grad-CAM) plus a <b>care guide</b> for that grade: what it means, what to do, what to eat, "
-                 "exercise and what to avoid.</div>", unsafe_allow_html=True)
+                 "X-ray, Grad-CAM, joint space) plus a <b>care guide</b> for that grade in "
+                 f"<b>{LANGUAGES[lang]}</b>: what it means, what to do, what to eat, exercise and what to avoid. "
+                 "Add patient details or change the language under <i>Patient details</i> above.</div>", unsafe_allow_html=True)
     if fresh:
         st.toast("Analysis complete", icon="✅")
 
