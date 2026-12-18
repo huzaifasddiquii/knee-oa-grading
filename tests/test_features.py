@@ -122,3 +122,20 @@ def test_compare_page_example_runs():
     assert not at.exception
     html = " ".join(m.value for m in at.markdown)
     assert "Progressed: KL 1 → KL 3" in html
+
+
+def test_tinted_xray_is_graded_not_rejected(engine):
+    g = cv2.imread(os.path.join(ROOT, "samples", "kl4_severe.png"), 0)
+    green = np.stack([g * .75, g * 1.0, g * .8], -1).clip(0, 255).astype(np.uint8)
+    r = engine.analyse(png(green))
+    assert r["status"] != "reject" and int(np.argmax(r["knees"][0]["probs"])) >= 3
+
+
+def test_two_panels_with_divider_give_two_knees(engine):
+    a = cv2.imread(os.path.join(ROOT, "samples", "kl1_doubtful.png"), 0)
+    b = cv2.imread(os.path.join(ROOT, "samples", "kl4_severe.png"), 0)
+    tint = lambda g: np.stack([g * .75, g * 1.0, g * .8], -1).clip(0, 255).astype(np.uint8)
+    panel = np.hstack([tint(a), np.full((a.shape[0], 4, 3), 245, np.uint8), tint(b)])
+    r = engine.analyse(png(panel))
+    assert r["mode"] == "bilateral" and len(r["knees"]) == 2
+    assert int(np.argmax(r["knees"][1]["probs"])) == 4
