@@ -66,3 +66,9 @@ div[data-testid="stFileUploader"] button * { color: #e6edf7 !important; }
 .kl, .kl * { color: #dce6f4 !important; }
 .stTabs [role="tab"], .stTabs [role="tab"] * { color: #b7c6dc !important; }
 .stTabs [role="tab"][aria-selected="true"], .stTabs [role="tab"][aria-selected="true"] * { color: #6fb1ff !important; }
+/* info / warning banners and date fields */
+[data-testid="stAlertContainer"] { background: #12253f !important; border: 1px solid #24446e !important; }
+[data-testid="stAlertContainer"] *, [data-testid="stAlertContentInfo"] * { color: #dce9fb !important; }
+[data-testid="stAlertContentWarning"] { color: #ffe2a8 !important; }
+[data-testid="stDateInputField"], [data-testid="stDateInputField"] * { background: #0f1a2c !important; color: #e6edf7 !important; border-color: #2b3d5c !important; }
+[data-testid="stDateInputField"] svg { fill: #9fb0c8 !important; color: #9fb0c8 !important; }
