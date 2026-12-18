@@ -256,6 +256,11 @@ class KneeEngine:
             return dict(mode="crop", whole_score=whole,
                         knees=[dict(box=(x0 + best[0], y0 + best[1], best[2], best[2]), score=best[3],
                                     status="ok", label="Knee (auto-cropped)")])
+        if best is not None and self.status_of(best[3]) == "warn":
+            # a knee, but a somewhat unusual picture (photo of a screen, tinted, markers): grade it and flag it
+            return dict(mode="crop", whole_score=whole,
+                        knees=[dict(box=(x0 + best[0], y0 + best[1], best[2], best[2]), score=best[3],
+                                    status="warn", label="Knee (auto-cropped)")])
         return dict(mode="reject", whole_score=whole, knees=[])
 
     # ------------------------------------------------------------ prediction
