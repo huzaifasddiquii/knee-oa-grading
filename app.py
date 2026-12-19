@@ -16,6 +16,7 @@ import streamlit.components.v1 as components
 import exercises
 import guidance
 import joint_space
+import story
 import symptoms
 from guidance_i18n import LANGUAGES
 from knee_engine import APP_DIR
@@ -25,7 +26,7 @@ from shared import STYLE, GRADE_COLOURS, IMPLANT_COLOUR, b64, gauge_svg, knee_si
 SAMPLE_DIR = os.path.join(APP_DIR, "samples")
 
 st.set_page_config(page_title="Knee OA Grading · AI X-ray Analysis", page_icon="🦴", layout="wide",
-                   initial_sidebar_state="expanded")
+                   initial_sidebar_state="auto")   # open on a laptop, closed on a phone
 
 
 def show_html(page, height):
@@ -116,6 +117,11 @@ with st.sidebar:
                 "<a href='https://github.com/huzaifasddiquii/knee-oa-grading' target='_blank'>View source on GitHub ↗</a></div>",
                 unsafe_allow_html=True)
 
+# ---------------------------------------------------------------- one-second splash (first visit of the session)
+if not ss.get("splash_shown"):
+    st.markdown(story.SPLASH, unsafe_allow_html=True)
+    ss.splash_shown = True
+
 # ---------------------------------------------------------------- hero
 theme_toggle()
 st.markdown(f"""
@@ -130,6 +136,7 @@ st.markdown(f"""
     <span class='chip'>🎯 QWK <b>{M['qwk']}</b></span>
     <span class='chip'>✨ CLAHE enhancement</span>
     <span class='chip'>🔥 Explainable AI</span>
+    <a class='chip' href='#story' target='_self' style='text-decoration:none'>🎬 The story ↓</a>
     <a class='chip' href='#perf' target='_self' style='text-decoration:none'>📈 Model performance ↓</a>
     <a class='chip' href='#why' target='_self' style='text-decoration:none'>💡 Why this matters ↓</a>
   </div>
@@ -138,6 +145,7 @@ st.markdown(f"""
 # ---------------------------------------------------------------- input
 left, right = st.columns([1.35, 1], gap="large")
 with left:
+    st.markdown("<div id='upload'></div>", unsafe_allow_html=True)
     st.markdown("#### 📤 Upload a knee X-ray")
     uploaded = st.file_uploader("JPG or PNG, single knee, front view", type=["jpg", "jpeg", "png"],
                                 key=f"up_{ss.up_key}")
@@ -593,6 +601,9 @@ if ss.history:
                   f"{html.escape(e['name'][:40])}</div><div class='muted'>{e['when']}</div></div></div>")
     st.markdown(f"<div class='hist'>{cards}</div><div class='muted' style='margin-top:6px'>Kept only in this browser "
                 "tab; nothing is saved on the server.</div>", unsafe_allow_html=True)
+
+# ---------------------------------------------------------------- the story + what the app does
+st.markdown(story.story_html(), unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- model performance
 if PERF:
