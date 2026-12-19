@@ -98,7 +98,7 @@ This project builds an end-to-end pipeline that:
 | 📝 | **Symptom check** (WOMAC-style) and **animated exercise cards** chosen for the grade |
 | 📄 | **PDF report**: grade, confidence, X-ray, Grad-CAM, joint space, symptom page and a **care guide in English, हिंदी or मराठी** (ACR 2019, OARSI 2019, NICE 2022), with a **QR code** to the app |
 | 📈 | **Follow-up comparison** page and a **model card** page |
-| 🎬 | **Intro film** (20 s, [watch it](static/intro.mp4)): a humanoid, the knee glows red, he sits, the cartilage wears away inside the knee, two doctors give KL 2 and KL 4, *"Here our model & app helps"*, the model, the app. Then the patient story writes itself on scroll and the features slide in |
+| 🎬 | **Intro film with voiceover** (18 s, [watch it](static/intro.mp4)): Ravi's knee hurts, the cartilage wears away inside the knee, two doctors give KL 2 and KL 4, *"Our AI model solves this problem"*, then *"Let's explore, swipe up"*: swiping up slides the film away and opens the app. Then the patient story writes itself on scroll and the features slide in |
 | 📱 | **Mobile friendly**, light / dark mode, smooth: the symptom check and heatmap slider refresh only their own part of the page |
 | ✅ | **Automated tests** (40, pytest + Streamlit AppTest) running on GitHub Actions |
 
@@ -207,7 +207,7 @@ Measured on the local copy of the test split (1,651 X-rays). Every setting was c
 | 🕘 **Session history** | Thumbnails and grades of the X-rays checked in this browser tab. | Streamlit session state; nothing stored on the server. |
 | 🪪 **Model card** | One page with data, training, accuracy, intended use, limitations and safety checks. | `pages/model_card.py`. |
 | 🌙 **Light / dark mode** | Toggle at the top of every page; the animated knee background stays. | `assets/dark.css`. |
-| 🎬 **Animated intro** | A 20-second intro film plays once when the app opens (muted, with *Skip intro*), drawn frame by frame with cairo and encoded with ffmpeg; scrolling down, a short patient story writes itself word by word, then the app's features slide in one after another. | `story.py`: HTML + CSS scroll-driven animations; browsers without them show the text directly. |
+| 🎬 **Animated intro** | An 18-second intro film with a synced voiceover and captions plays once when the app opens (muted at first because browsers require it; *Play with sound* restarts it with the voice; *swipe up* or *Let's explore* opens the app). Opening scenes generated with Google Gemini (Veo); captions, KL badges, ending and voiceover (Kokoro TTS) added in Python; scrolling down, a short patient story writes itself word by word, then the app's features slide in one after another. | `story.py`: HTML + CSS scroll-driven animations; browsers without them show the text directly. |
 | 📱 **Mobile friendly** | Phone layout for every page (sidebar closed, compact result card, one-row sample buttons, lighter background animation). | Media queries in `assets/style.css`, `initial_sidebar_state="auto"`. |
 | ⚡ **Smooth and fast** | A click that changes nothing heavy now takes ~0.05 s instead of ~0.4 s, and grading a new X-ray ~1.7 s instead of ~3.4 s (local CPU). | Fragments for the symptom check and heatmap slider, PDF built only on download, and Streamlit's per-rerun `keras.backend.clear_session()` turned off for the cached model. |
 | 🧾 **Patient details + 3 languages** | Optional name, age, sex, knee, X-ray date and referring doctor in the PDF; the care guide can be printed in **English, हिंदी (Hindi) or मराठी (Marathi)**. | Translated guide in `guidance_i18n.py`; Noto Sans Devanagari font with HarfBuzz text shaping in the PDF. Nothing is stored. |
@@ -375,8 +375,8 @@ knee-oa-grading/
 ├── symptoms.py                 # WOMAC-style symptom check and how it reads next to the X-ray
 ├── exercises.py / figures.py   # exercise plans per grade (EN/HI/MR) and the animated SVG figures
 ├── story.py                    # intro film overlay, patient story and feature timeline
-├── static/intro.mp4            # the 20-second intro film
-├── scripts/intro_film/         # how the film is drawn (cairo + ffmpeg; put xray.png, heat.png, app.png beside render.py)
+├── static/intro.mp4            # the 18-second intro film with voiceover
+├── scripts/intro_film/         # how the film's ending, captions and audio were made (cairo, Kokoro TTS, ffmpeg)
 ├── pages/model_card.py         # model card page
 ├── scripts/calibrate_jsw.py    # joint space reference values and checks on the test set
 ├── requirements.txt / requirements-dev.txt

@@ -18,7 +18,7 @@ SPLASH = ("<div class='splash' aria-hidden='true'><div class='splash-in'>"
           "<div class='splash-t'>Knee OA Grader</div><div class='splash-s'>AI X-ray grading · Kellgren–Lawrence 0–4</div>"
           "</div></div>")
 
-# 20-second intro film. It plays once per visit, muted (browsers only autoplay muted video) in a
+# 18-second intro film. It plays once per visit, muted (browsers only autoplay muted video) in a
 # full-screen layer that fades away by itself; "Skip intro" closes it at once.
 import os
 INTRO_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "intro.mp4")
