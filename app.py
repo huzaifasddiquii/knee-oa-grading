@@ -42,12 +42,23 @@ st.markdown(f"<style>{STYLE}</style>", unsafe_allow_html=True)
 
 st.markdown("<div class='kbg'><div class='grid'></div><div class='orb' style='width:420px;height:420px;left:60%;top:10%;background:#b6d5f8'></div><div class='orb' style='width:360px;height:360px;left:10%;top:55%;background:#cce3fd;animation-delay:-9s'></div><div class='knee' style='left:24%;top:58%;width:230px;height:402px;--r:-12deg;--d:26s;--o:.16;--x:30px'></div><div class='knee' style='left:80%;top:8%;width:260px;height:455px;--r:14deg;--d:32s;--o:.14;--x:-30px'></div><div class='knee' style='left:70%;top:66%;width:190px;height:332px;--r:-6deg;--d:24s;--o:.14;--x:24px'></div><div class='knee' style='left:38%;top:-6%;width:150px;height:262px;--r:20deg;--d:28s;--o:.12;--x:-20px'></div><div class='knee' style='left:52%;top:78%;width:170px;height:297px;--r:8deg;--d:30s;--o:.13;--x:26px'></div><div class='knee' style='left:90%;top:44%;width:140px;height:245px;--r:-18deg;--d:22s;--o:.13;--x:-24px'></div><div class='scan'></div></div>", unsafe_allow_html=True)
 
-# ---------------------------------------------------------------- 20-second intro film (first visit of the session), shown before the model loads
-if not st.session_state.get("splash_shown"):
-    st.session_state.splash_shown = True                       # shown once; any click (Skip or anything else) removes it
-    with st.container(key="introv"):
-        st.video(story.INTRO_FILE, autoplay=True, muted=True)
-        st.button("Skip intro ›", key="skip_intro")
+# ---------------------------------------------------------------- intro film (first visit), shown before the model loads
+# Browsers only autoplay muted video, so it starts muted; "Play with sound" restarts it with the voiceover.
+# Swiping up (or scrolling) slides the film away; "Let's explore" closes it too. Any later click never shows it again.
+def _intro_with_sound():
+    st.session_state.intro_sound = True
+    st.session_state.intro_replay = True
+
+
+if not st.session_state.get("intro_seen") or st.session_state.pop("intro_replay", False):
+    st.session_state.intro_seen = True
+    sound = st.session_state.get("intro_sound", False)
+    with st.container(key=f"introv_{'s' if sound else 'm'}"):
+        st.video(story.INTRO_FILE, autoplay=True, muted=not sound)
+        st.markdown("<div class='intro-spacer'></div>", unsafe_allow_html=True)
+        if not sound:
+            st.button("🔊 Play with sound", key="intro_sound_btn", on_click=_intro_with_sound)
+        st.button("Let's explore ↑", key="skip_intro")
 
 engine = load_engine()
 info = engine.info

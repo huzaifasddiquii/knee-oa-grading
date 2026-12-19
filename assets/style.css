@@ -388,24 +388,34 @@ button[aria-label^="Close fullscreen"]:hover { background: #0e3d7e !important; }
 @media (prefers-reduced-motion: reduce) { .splash { display: none !important; } .sline .w, .tl-card, .tl-dot { opacity: 1 !important; } }
 
 /* ================================================================ intro film */
-.st-key-introv { position: fixed !important; inset: 0 !important; z-index: 1000003; background: #050b1f;
-  display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 0 !important;
-  width: 100vw !important; height: 100vh !important; padding: 0 !important; margin: 0 !important;
-  animation: introOut .6s ease 19.8s forwards; }
-.st-key-introv [data-testid="stVideo"], .st-key-introv .stVideo { width: 100vw !important; height: 100vh !important; }
-.st-key-introv video { width: 100vw !important; height: 100vh !important; object-fit: contain; background: #050b1f;
-  pointer-events: none; }
-.st-key-introv video::-webkit-media-controls, .st-key-introv video::-webkit-media-controls-enclosure { display: none !important; }
-.st-key-introv .stButton, .st-key-skip_intro { position: fixed !important; right: 22px; bottom: 22px; width: auto !important; z-index: 2; }
-.st-key-introv .stButton button { color: #fff !important; font-weight: 700; border-radius: 999px !important;
+[class*="st-key-introv_"] { position: fixed !important; inset: 0 !important; z-index: 1000003; background: #050b1f;
+  display: block !important; width: 100vw !important; height: 100vh !important; padding: 0 !important; margin: 0 !important;
+  gap: 0 !important; overflow-y: auto; overflow-x: hidden; scroll-snap-type: y mandatory; overscroll-behavior: contain;
+  scrollbar-width: none; }
+[class*="st-key-introv_"]::-webkit-scrollbar { display: none; }
+[class*="st-key-introv_"] > div { scroll-snap-align: start; }
+[class*="st-key-introv_"] [data-testid="stVideo"], [class*="st-key-introv_"] .stVideo,
+[class*="st-key-introv_"] video { width: 100vw !important; height: 100vh !important; display: block; }
+[class*="st-key-introv_"] video { object-fit: contain; background: #050b1f; }
+.intro-spacer { height: 100vh; }
+.st-key-skip_intro, .st-key-intro_sound_btn { position: fixed !important; bottom: 72px; width: auto !important; z-index: 2; }
+.st-key-skip_intro { right: 24px; left: auto !important; }
+.st-key-intro_sound_btn { left: 24px; right: auto !important; }
+[class*="st-key-introv_"] .stButton button { color: #fff !important; font-weight: 700; border-radius: 999px !important;
   background: rgba(255,255,255,.14) !important; border: 1px solid rgba(255,255,255,.35) !important; backdrop-filter: blur(6px); }
-.st-key-introv .stButton button:hover { background: rgba(255,255,255,.26) !important; }
-.st-key-introv .stButton button p { color: #fff !important; }
-.st-key-introv::after { content: ""; position: fixed; left: 0; bottom: 0; height: 4px; width: 100%; transform-origin: left;
-  background: linear-gradient(90deg, #22d3ee, #6366f1, #ec4899); animation: introBar 19.8s linear forwards; }
-@keyframes introOut { to { opacity: 0; visibility: hidden; } }
+[class*="st-key-introv_"] .stButton button:hover { background: rgba(255,255,255,.26) !important; }
+[class*="st-key-introv_"] .stButton button p { color: #fff !important; }
+[class*="st-key-introv_"]::after { content: ""; position: fixed; left: 0; bottom: 0; height: 4px; width: 100%; transform-origin: left;
+  background: linear-gradient(90deg, #22d3ee, #6366f1, #ec4899); animation: introBar 18s linear forwards; }
 @keyframes introBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@media (max-width: 640px) { .st-key-introv .stButton, .st-key-skip_intro { right: 14px; bottom: 18px; } }
-@media (prefers-reduced-motion: reduce) { .st-key-introv { display: none !important; } }
+/* swipe up / scroll down: the film slides up and fades; at the end it is gone and the app is usable */
+@supports (animation-timeline: scroll()) {
+  [class*="st-key-introv_"] { animation: introSwipe linear both; animation-timeline: scroll(self); }
+}
+@keyframes introSwipe { 0% { opacity: 1; } 75% { opacity: .1; } 98% { opacity: 0; visibility: visible; pointer-events: auto; } 100% { opacity: 0; visibility: hidden; pointer-events: none; } }
+[class*="st-key-introv_"] * { visibility: inherit !important; pointer-events: inherit; }
+[class*="st-key-introv_"] .stButton button { pointer-events: inherit; }
+@media (max-width: 640px) { .st-key-skip_intro { right: 12px; bottom: 90px; } .st-key-intro_sound_btn { left: 12px; bottom: 90px; } }
+@media (prefers-reduced-motion: reduce) { [class*="st-key-introv_"] { display: none !important; } }
 /* lift the page above the sidebar and top bar while the film plays */
-.stMain:has(.st-key-introv), [data-testid="stMain"]:has(.st-key-introv) { z-index: 1000003 !important; }
+.stMain:has([class*="st-key-introv_"]), [data-testid="stMain"]:has([class*="st-key-introv_"]) { z-index: 1000003 !important; }
