@@ -54,7 +54,7 @@ if not st.session_state.get("intro_seen") or st.session_state.pop("intro_replay"
     st.session_state.intro_seen = True
     sound = st.session_state.get("intro_sound", False)
     with st.container(key=f"introv_{'s' if sound else 'm'}"):
-        st.video(story.INTRO_FILE, autoplay=True, muted=not sound)
+        st.video(os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "intro.mp4"), autoplay=True, muted=not sound)
         st.markdown("<div class='intro-spacer'></div>", unsafe_allow_html=True)
         if not sound:
             st.button("🔊 Play with sound", key="intro_sound_btn", on_click=_intro_with_sound)
