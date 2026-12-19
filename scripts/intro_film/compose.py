@@ -14,7 +14,9 @@ import soundfile as sf
 sys.path.insert(0, "/home/claude/intro")
 import render as R                                  # helpers: text, lin, rad, rrect, ease, background...
 
-W, H, FPS, DUR = 1280, 720, 24, 18.0
+W, H, FPS = 1280, 720, 24
+PRE = 3.4                 # opening card before the Gemini clip: 'Let us understand the problem first'
+DUR = 18.0 + PRE
 D = "/home/claude/film2/"
 VOICE = "am_michael"
 # (file, start time in the film)
@@ -129,6 +131,33 @@ def ending(ctx, t, last):
             R.text(ctx, "Swipe up", W / 2, 642, 30, (1, 1, 1, a3), align="center")
 
 
+def opening(ctx, t, first):
+    """0 - PRE s: the question card, typed with the voice, then a crossfade into the clip's first frame."""
+    R.background(ctx, t)
+    ctx.set_source(R.rad(W * 0.5, H * 0.45, 560, [(0, R.hexc("#6366f1", 0.25)), (1, R.hexc("#6366f1", 0))])); ctx.paint()
+    a = R.ease_out(R.seg(t, 0.05, 0.4))
+    R.text(ctx, "BEFORE WE START", W / 2, 230, 20, (0.55, 0.85, 1, a), align="center")
+    grad = R.lin(W / 2 - 430, 0, W / 2 + 430, 0, [(0, R.hexc("#7fe3ff")), (0.5, R.hexc("#ffffff")), (1, R.hexc("#c4b5fd"))])
+    lines = ["Let us understand", "the problem first"]
+    total = sum(len(l) for l in lines)
+    shown = int(total * R.seg(t, 0.45, 2.6) + 0.999)
+    n = 0
+    for i, l in enumerate(lines):
+        part = l[:max(0, min(len(l), shown - n))]
+        n += len(l)
+        ctx.select_font_face(R.FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        ctx.set_font_size(84)
+        fw = ctx.text_extents(l)[4]
+        x, y = W / 2 - fw / 2, 340 + i * 104
+        R.text(ctx, part, x, y, 84, source=grad)
+        if (0 < len(part) < len(l)) or (i == 1 and len(part) == len(l) and int(t * 4) % 2 == 0):
+            cw = ctx.text_extents(part)[4] if part else 0
+            ctx.rectangle(x + cw + 6, y - 68, 7, 80); ctx.set_source_rgba(1, 1, 1, 0.9); ctx.fill()
+    fade = R.ease(R.seg(t, PRE - 0.5, PRE))
+    if fade > 0:
+        ctx.set_source_surface(first, 0, 0); ctx.paint_with_alpha(fade)
+
+
 def to_surface(bgr):
     h, w = bgr.shape[:2]
     surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
@@ -147,13 +176,19 @@ def video():
             break
         frames.append(cv2.resize(f, (W, H)) if f.shape[1] != W else f)
     last = to_surface(frames[-1])
+    first = to_surface(frames[0])
     tmp = D + "video.part.mp4"
     p = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{W}x{H}",
                           "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
                           "-pix_fmt", "yuv420p", tmp], stdin=subprocess.PIPE)
     out = cairo.ImageSurface(cairo.FORMAT_ARGB32, W, H)
     ctx = cairo.Context(out)
-    for n in range(int(DUR * FPS)):
+    for m in range(int(round(DUR * FPS))):
+        if m < int(round(PRE * FPS)):
+            opening(ctx, m / FPS, first)
+            out.flush(); p.stdin.write(bytes(out.get_data()))
+            continue
+        n = m - int(round(PRE * FPS))
         t = n / FPS
         if n < len(frames):
             ctx.set_source_surface(to_surface(frames[n]), 0, 0); ctx.paint()
@@ -176,20 +211,22 @@ def audio():
     # Gemini's own sound, quieter under the voice, gone by 10.4 s
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", D + "gemini.mp4", "-vn", "-ac", "2", "-ar", str(sr), D + "orig.wav"], check=True)
     o, _ = sf.read(D + "orig.wav")
-    o = o[:n]
+    off = int(PRE * sr)
+    o = o[:n - off]
     env = np.ones(len(o)) * 0.32
     tt = np.arange(len(o)) / sr
-    env *= np.clip((10.4 - tt) / 0.8, 0, 1)
-    mix[:len(o)] += o * env[:, None]
+    env *= np.clip((10.4 - tt) / 0.8, 0, 1) * np.clip(tt / 0.4, 0, 1)
+    mix[off:off + len(o)] += o * env[:, None]
     # soft pad (A minor add9) swelling in for the ending
     t = np.arange(n) / sr
     pad = sum(np.sin(2 * np.pi * f * t + i) for i, f in enumerate([110, 164.81, 220, 261.63, 329.63, 493.88])) / 6
     pad *= 0.5 + 0.5 * np.sin(2 * np.pi * 0.25 * t)                 # slow movement
-    penv = np.clip((t - 9.4) / 1.6, 0, 1) * np.clip((DUR - t) / 1.5, 0, 1)
+    penv = np.clip((t - 9.4 - PRE) / 1.6, 0, 1) * np.clip((DUR - t) / 1.5, 0, 1)
+    penv += 0.8 * np.clip(t / 0.8, 0, 1) * np.clip((PRE + 0.4 - t) / 0.8, 0, 1)      # under the opening card
     mix += (0.11 * pad * penv)[:, None]
     # two whooshes (filtered noise rising) at the transitions
     rng = np.random.default_rng(1)
-    for at, dur in [(9.7, 0.9), (14.6, 0.8)]:
+    for at, dur in [(PRE - 0.45, 0.8), (9.7 + PRE, 0.9), (14.6 + PRE, 0.8)]:
         m = int(dur * sr)
         noise = rng.standard_normal(m)
         k = np.linspace(2, 40, m).astype(int)
@@ -198,7 +235,8 @@ def audio():
         s = int(at * sr)
         mix[s:s + m] += (0.35 * sm / (np.abs(sm).max() + 1e-9))[:, None]
     # voiceover
-    for name, at in VO:
+    for name, at in [("l0", 0.35 - PRE)] + VO:
+        at += PRE
         v, vsr = sf.read(f"{D}vo/{VOICE}_{name}.wav")
         if vsr != sr:
             v = np.interp(np.arange(0, len(v), vsr / sr), np.arange(len(v)), v)
