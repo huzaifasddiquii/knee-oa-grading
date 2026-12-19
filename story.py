@@ -64,19 +64,9 @@ def _words(line, li):
 
 def story_html():
     lines = "".join(f"<p class='sline'>{_words(l, i)}</p>" for i, l in enumerate(STORY))
-    steps = "".join(
-        f"<div class='tl-step{' alt' if n % 2 else ''}'><div class='tl-dot'><span>{e}</span></div>"
-        f"<div class='tl-card'><div class='tl-n'>Step {n + 1}</div><h5>{t}</h5><p>{d}</p></div></div>"
-        for n, (e, t, d) in enumerate(FEATURES))
     return f"""
 <div class='story' id='story'>
   <div class='kicker'>🎬 THE STORY</div>
   <h2>Why a knee X-ray grade matters</h2>
   <div class='slines'>{lines}</div>
-</div>
-<div class='story' id='how'>
-  <div class='kicker'>🧭 WHAT THE APP DOES</div>
-  <h2>From one X-ray to a full report, step by step</h2>
-  <div class='tl'>{steps}</div>
-  <div class='tl-cta'><a href='#upload' target='_self'>⬆️ Try it now: upload an X-ray or pick a sample at the top</a></div>
 </div>"""

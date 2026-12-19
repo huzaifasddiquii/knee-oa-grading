@@ -113,23 +113,6 @@ with st.sidebar:
         f"<div class='kl'><span class='dot' style='background:{GRADE_COLOURS[g]}'></span>"
         f"<span><b>{g} · {n}</b><br><span class='muted'>{info['descriptions'][g]}</span></span></div>"
         for g, n in CLASSES.items()), unsafe_allow_html=True)
-    st.markdown("##### ✨ What this app can do")
-    FEATURES = [("🩻", "Grades knee osteoarthritis (KL 0–4) with calibrated confidence"),
-                ("🦵", "Finds one or two knees in a picture, even two X-ray panels side by side"),
-                ("🔥", "Explains the grade with a Grad-CAM heatmap"),
-                ("📏", "Measures the joint space on the inner and outer side"),
-                ("🔩", "Spots a knee replacement (metal implant)"),
-                ("🛠️", "Cleans up WhatsApp / compressed, negative and colour-tinted X-rays"),
-                ("🧭", "Severity gauge and a 'between two grades' note when unsure"),
-                ("📝", "Symptom check: how the knee feels, next to the X-ray"),
-                ("🏃", "Exercise cards with pictures for each grade"),
-                ("📄", "PDF report with care guide in English, हिंदी, मराठी and a QR code"),
-                ("📈", "Follow-up comparison of two X-rays of the same knee"),
-                ("🕘", "History of the X-rays checked in this session"),
-                ("🌙", "Light and dark mode")]
-    st.markdown("".join(f"<div class='feat'><span>{e}</span><span>{t}</span></div>" for e, t in FEATURES),
-                unsafe_allow_html=True)
-    st.page_link("pages/model_card.py", label="Model card: data, accuracy, limits", icon="🪪")
     st.divider()
     st.markdown("<div class='muted'>Built with TensorFlow · OpenCV · Streamlit<br>"
                 "<a href='https://github.com/huzaifasddiquii/knee-oa-grading' target='_blank'>View source on GitHub ↗</a></div>",
@@ -154,6 +137,16 @@ st.markdown(f"""
     <a class='chip' href='#why' target='_self' style='text-decoration:none'>💡 Why this matters ↓</a>
   </div>
 </div>""", unsafe_allow_html=True)
+
+# ---------------------------------------------------------------- two big buttons: follow-up compare + about the AI
+with st.container(key="navcards"):
+    n1, n2 = st.columns(2, gap="medium")
+    with n1, st.container(key="navcard_compare"):
+        st.page_link("pages/compare.py", icon="📈",
+                     label="**Track My Knee**  \nCompare an old and a new X-ray and see if it got better or worse")
+    with n2, st.container(key="navcard_about"):
+        st.page_link("pages/model_card.py", icon="🧠",
+                     label="**Meet the AI**  \nHow our model was built, trained and tested, with its accuracy and limits")
 
 # ---------------------------------------------------------------- input
 left, right = st.columns([1.35, 1], gap="large")
@@ -185,8 +178,6 @@ with left:
         p5, p6 = st.columns(2)
         p5.date_input("X-ray date", value=None, key="p_date", format="DD/MM/YYYY")
         p6.text_input("Referred by (doctor)", key="p_doctor")
-    st.page_link("pages/compare.py", label="**Compare two X-rays of the same knee (follow-up)** →", icon="📈")
-    st.page_link("pages/model_card.py", label="**Model card: how the AI was built and tested** →", icon="🪪")
 with right:
     st.markdown("""<div class='card'><h4>How it works</h4>
       <div class='step'><div class='num'>1</div><div><div class='t'>Check &amp; enhance</div>
