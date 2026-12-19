@@ -41,16 +41,17 @@ SHOTS = [
 ]
 FADES = [(14.6, 0.45)]            # crossfade into the AI scene
 END0 = 16.4                       # our ending starts (G)
-DUR_G = 25.3
+DUR_G = 29.0
 DUR = PRE + DUR_G
 
 VO = [("l0", -PRE + 0.35), ("l1", 0.15), ("l2", 3.2), ("d1", 5.95), ("d2", 9.3), ("d3", 12.4),
-      ("ai", 16.75), ("l4", 18.5), ("l5", 22.3)]
+      ("conf", 14.65), ("ai", 16.75), ("l4", 18.5), ("l5", 22.3)]
 CAPS = [("This is Ravi.", 0.15, 1.25), ("His knee hurts, every single day.", 1.45, 3.4),
         ("Inside, the cartilage cushion wears away.", 3.25, 5.8),
         ("One doctor says grade two, a mild problem.", 6.0, 9.15),
         ("Another says grade four, a severe problem.", 9.35, 12.15),
-        ("Same X-ray. Two different answers.", 12.45, 14.75)]
+        ("Same X-ray. Two different answers.", 12.45, 14.6),
+        ("We often get confused.", 14.7, 16.4)]
 KL2_AT, MILD_AT = 5.95 + 1.25, 5.95 + 2.1
 KL4_AT, SEVERE_AT = 9.3 + 0.95, 9.3 + 1.74
 
@@ -229,22 +230,24 @@ def ending(ctx, g, last):
                 ctx.restore()
                 R.text(ctx, "One confident grade", 865, y + 204, 20, (0.85, 0.92, 1, min(1, ra)), weight=cairo.FONT_WEIGHT_NORMAL, align="center")
         ctx.pop_group_to_source(); ctx.paint_with_alpha(out)
-    # Let's explore + swipe up
-    a2 = R.ease_out(R.seg(g, 22.2, 22.7))
+    # Let's explore my project + swipe up (paced with the voice)
+    a2 = R.ease_out(R.seg(g, 22.2, 22.5))
     if a2 > 0:
-        dy = 30 * (1 - a2)
-        R.text(ctx, "Let's explore", W / 2, 300 + dy, 104, source=R.lin(W / 2 - 340, 0, W / 2 + 340, 0,
-               [(0, R.hexc("#7fe3ff", a2)), (0.5, R.hexc("#ffffff", a2)), (1, R.hexc("#c4b5fd", a2))]), align="center")
-        R.text(ctx, "Knee OA Grader", W / 2, 352 + dy, 26, (0.75, 0.85, 1, a2), weight=cairo.FONT_WEIGHT_NORMAL, align="center")
-        a3 = R.ease_out(R.seg(g, 22.8, 23.2))
+        g2 = R.lin(W / 2 - 380, 0, W / 2 + 380, 0, [(0, R.hexc("#7fe3ff")), (0.5, R.hexc("#ffffff")), (1, R.hexc("#c4b5fd"))])
+        typed(ctx, ["Let's explore", "my project"], g, 22.4, 23.9, 92, 205, 98, g2, 24.3)
+        ha = R.ease_out(R.seg(g, 26.3, 26.8))
+        if ha > 0:
+            R.text(ctx, "I hope you'll like it", W / 2, 368 + 14 * (1 - ha), 28, (0.85, 0.92, 1, ha),
+                   weight=cairo.FONT_WEIGHT_NORMAL, align="center")
+        a3 = R.ease_out(R.seg(g, 24.1, 24.5))
         if a3 > 0:
-            lt = g - 22.8
+            lt = g - 24.1
             cx = W / 2
-            ctx.save(); ctx.translate(cx, 520)
+            ctx.save(); ctx.translate(cx, 540)
             R.rrect(ctx, -46, -78, 92, 156, 18)
             ctx.set_source_rgba(1, 1, 1, 0.08 * a3); ctx.fill_preserve()
             ctx.set_source_rgba(1, 1, 1, 0.6 * a3); ctx.set_line_width(3); ctx.stroke()
-            cyc = (lt % 1.4) / 1.4 if g < DUR_G - 0.5 else 0.45
+            cyc = (lt % 1.6) / 1.6 if g < DUR_G - 0.5 else 0.45
             fy = 50 - 90 * R.ease(min(cyc / 0.7, 1))
             fa = a3 * (1 - R.seg(cyc, 0.75, 1.0))
             ctx.arc(0, fy, 13, 0, 2 * math.pi)
@@ -254,13 +257,13 @@ def ending(ctx, g, last):
             ctx.set_line_width(6); ctx.set_line_cap(cairo.LINE_CAP_ROUND); ctx.stroke()
             ctx.restore()
             for i in range(3):
-                ph = (lt * 1.6 - i * 0.25) % 1 if g < DUR_G - 0.5 else 0.5 - i * 0.12
+                ph = (lt * 1.4 - i * 0.25) % 1 if g < DUR_G - 0.5 else 0.5 - i * 0.12
                 ya = 0.25 + 0.75 * (1 - abs(ph - 0.5) * 2)
-                y = 430 - i * 18
+                y = 452 - i * 18
                 for sx in (120, -120):
                     ctx.move_to(cx + sx - 16, y + 9); ctx.line_to(cx + sx, y - 5); ctx.line_to(cx + sx + 16, y + 9)
                 ctx.set_source_rgba(0.6, 0.9, 1, ya * a3); ctx.set_line_width(5); ctx.set_line_cap(cairo.LINE_CAP_ROUND); ctx.stroke()
-            R.text(ctx, "Swipe up", W / 2, 642, 30, (1, 1, 1, a3), align="center")
+            typed(ctx, ["Swipe up for the experience"], g, 24.2, 25.9, 32, 668, 0, cairo.SolidPattern(1, 1, 1, a3), 0)
 
 
 def opening(ctx, t, first):
