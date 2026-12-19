@@ -565,7 +565,7 @@ elif result is not None:
 
     fname = "knee_xray_report" + ("_" + "".join(ch for ch in patient["name"] if ch.isalnum()) if patient["name"] else "") + ".pdf"
     pc1.markdown("<div class='sp28'></div>", unsafe_allow_html=True)
-    pc1.download_button("📄 Download PDF report", make_pdf, file_name=fname, on_click="ignore",
+    pc1.download_button("📄 Download PDF", make_pdf, file_name=fname, on_click="ignore",
                         mime="application/pdf", type="primary", width="stretch", key="dl_pdf")
     pc2.markdown("<div class='muted pdf-note'>For each knee: the AI result (grade, confidence, "
                  "X-ray, Grad-CAM, joint space) plus a <b>care guide</b> for that grade in "
