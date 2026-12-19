@@ -1,10 +1,14 @@
 """
+import os
 Model card: what the model is, what it was trained on, how well it works, where it fails and how it
 should (and should not) be used. One page that an examiner, a doctor or a user can read in five minutes.
 """
 import streamlit as st
 
-from shared import GRADE_COLOURS, STYLE, load_engine, theme_toggle
+from shared import GRADE_COLOURS, STYLE, load_engine, the
+# Streamlit Cloud keeps imported modules from before a redeploy: read the CSS fresh on every run
+STYLE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "style.css"), encoding="utf-8").read()
+me_toggle
 
 st.set_page_config(page_title="Model card · Knee OA Grading", page_icon="🪪", layout="wide")
 st.markdown(f"<style>{STYLE}</style>", unsafe_allow_html=True)

@@ -14,6 +14,9 @@ from knee_engine import APP_DIR
 from report import build_comparison_report
 from shared import GRADE_COLOURS, IMPLANT_COLOUR, STYLE, knee_side_for, load_engine, text_on, theme_toggle
 
+# Streamlit Cloud keeps imported modules from before a redeploy: read the CSS fresh on every run
+STYLE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "style.css"), encoding="utf-8").read()
+
 st.set_page_config(page_title="Follow-up comparison · Knee OA Grading", page_icon="📈", layout="wide")
 st.markdown(f"<style>{STYLE}</style>", unsafe_allow_html=True)
 st.markdown("""<style>
