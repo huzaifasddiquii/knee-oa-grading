@@ -406,7 +406,7 @@ button[aria-label^="Close fullscreen"]:hover { background: #0e3d7e !important; }
 [class*="st-key-introv_"] .stButton button:hover { background: rgba(255,255,255,.26) !important; }
 [class*="st-key-introv_"] .stButton button p { color: #fff !important; }
 [class*="st-key-introv_"]::after { content: ""; position: fixed; left: 0; bottom: 0; height: 4px; width: 100%; transform-origin: left;
-  background: linear-gradient(90deg, #22d3ee, #6366f1, #ec4899); animation: introBar 18s linear forwards; }
+  background: linear-gradient(90deg, #22d3ee, #6366f1, #ec4899); animation: introBar 21.4s linear forwards; }
 @keyframes introBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 /* swipe up / scroll down: the film slides up and fades; at the end it is gone and the app is usable */
 @supports (animation-timeline: scroll()) {
