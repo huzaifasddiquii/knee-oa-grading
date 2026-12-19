@@ -386,3 +386,26 @@ button[aria-label^="Close fullscreen"]:hover { background: #0e3d7e !important; }
   .tl-step.alt .tl-card { animation-name: slideL; }
 }
 @media (prefers-reduced-motion: reduce) { .splash { display: none !important; } .sline .w, .tl-card, .tl-dot { opacity: 1 !important; } }
+
+/* ================================================================ intro film */
+.st-key-introv { position: fixed !important; inset: 0 !important; z-index: 1000003; background: #050b1f;
+  display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 0 !important;
+  width: 100vw !important; height: 100vh !important; padding: 0 !important; margin: 0 !important;
+  animation: introOut .6s ease 11.0s forwards; }
+.st-key-introv [data-testid="stVideo"], .st-key-introv .stVideo { width: 100vw !important; height: 100vh !important; }
+.st-key-introv video { width: 100vw !important; height: 100vh !important; object-fit: contain; background: #050b1f;
+  pointer-events: none; }
+.st-key-introv video::-webkit-media-controls, .st-key-introv video::-webkit-media-controls-enclosure { display: none !important; }
+.st-key-introv .stButton, .st-key-skip_intro { position: fixed !important; right: 22px; bottom: 22px; width: auto !important; z-index: 2; }
+.st-key-introv .stButton button { color: #fff !important; font-weight: 700; border-radius: 999px !important;
+  background: rgba(255,255,255,.14) !important; border: 1px solid rgba(255,255,255,.35) !important; backdrop-filter: blur(6px); }
+.st-key-introv .stButton button:hover { background: rgba(255,255,255,.26) !important; }
+.st-key-introv .stButton button p { color: #fff !important; }
+.st-key-introv::after { content: ""; position: fixed; left: 0; bottom: 0; height: 4px; width: 100%; transform-origin: left;
+  background: linear-gradient(90deg, #22d3ee, #6366f1, #ec4899); animation: introBar 11s linear forwards; }
+@keyframes introOut { to { opacity: 0; visibility: hidden; } }
+@keyframes introBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (max-width: 640px) { .st-key-introv .stButton, .st-key-skip_intro { right: 14px; bottom: 18px; } }
+@media (prefers-reduced-motion: reduce) { .st-key-introv { display: none !important; } }
+/* lift the page above the sidebar and top bar while the film plays */
+.stMain:has(.st-key-introv), [data-testid="stMain"]:has(.st-key-introv) { z-index: 1000003 !important; }
