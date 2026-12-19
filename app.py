@@ -5,6 +5,7 @@ Run locally with:  python -m streamlit run app.py
 The model / image logic lives in knee_engine.py (unit-tested in tests/); the PDF is built in report.py.
 """
 import html
+import importlib
 import os
 import time
 
@@ -22,6 +23,10 @@ from guidance_i18n import LANGUAGES
 from knee_engine import APP_DIR
 from report import build_report
 from shared import STYLE, GRADE_COLOURS, IMPLANT_COLOUR, b64, gauge_svg, knee_side_for, load_engine, text_on, theme_toggle, to_png
+
+# Streamlit Cloud keeps imported modules from before a redeploy: read the CSS fresh on every run
+STYLE = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "style.css"), encoding="utf-8").read()
+story = importlib.reload(story)
 
 SAMPLE_DIR = os.path.join(APP_DIR, "samples")
 
