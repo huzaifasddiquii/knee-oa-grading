@@ -112,7 +112,7 @@ early osteoarthritis, and radiologists also disagree on it. 88% of the model's m
   <li>Robustness tests: brightness, contrast, JPEG, blur, rotation, text labels, zoom, negatives, colour tint</li>
   <li>Two-knee test: 100% of side-by-side pairs split correctly, 95% give the same grades as each knee alone</li>
   <li>Knee replacement check: no false alarms on 2,477 normal X-rays</li>
-  <li>39 automatic tests run on every change</li>
+  <li>40 automatic tests run on every change</li>
 </ul></div>
 </div></div>
 """, unsafe_allow_html=True)

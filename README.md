@@ -4,17 +4,20 @@
 
 **Deep learning (CNN) web app that predicts the Kellgren–Lawrence (KL) grade of a knee X-ray and shows *why* using Grad-CAM.**
 
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://knee-oa-grading.streamlit.app)
-![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://knee-oa-grading-web.streamlit.app)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![TensorFlow](https://img.shields.io/badge/TensorFlow-2.x-FF6F00?logo=tensorflow&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/Streamlit-app-FF4B4B?logo=streamlit&logoColor=white)
 ![OpenCV](https://img.shields.io/badge/OpenCV-CLAHE-5C3EE8?logo=opencv&logoColor=white)
 ![QWK](https://img.shields.io/badge/Test%20QWK-0.851-2ea44f)
+![Mobile](https://img.shields.io/badge/Mobile-friendly-6f42c1)
 [![tests](https://github.com/huzaifasddiquii/knee-oa-grading/actions/workflows/tests.yml/badge.svg)](https://github.com/huzaifasddiquii/knee-oa-grading/actions/workflows/tests.yml)
 
-<img src="assets/app_demo.gif" width="900" alt="Demo: picking a sample X-ray, live analysis, result card, probabilities and the before/after slider">
+### 🔗 Live app: **[knee-oa-grading-web.streamlit.app](https://knee-oa-grading-web.streamlit.app)**
 
-<sub>Live demo: pick a sample X-ray → live analysis → KL grade with confidence → Grad-CAM, probabilities and CLAHE slider</sub>
+<img src="assets/app_demo.gif" width="900" alt="Demo: splash, sample X-ray graded KL 4 with the severity gauge, dark mode, animated exercise cards, the patient story and the feature timeline">
+
+<sub>Splash → sample X-ray graded live → KL grade, confidence and severity gauge → dark mode → animated exercises → the story writes itself as you scroll → features slide in step by step</sub>
 
 </div>
 
@@ -26,10 +29,11 @@ Knee osteoarthritis (OA) is graded on X-rays with the **Kellgren–Lawrence (KL)
 
 This project builds an end-to-end pipeline that:
 
-1. **Enhances** the X-ray with **CLAHE** (contrast-limited adaptive histogram equalization)
-2. **Classifies** it into KL 0–4 with a **transfer-learned CNN** (DenseNet121, ResNet50, EfficientNetB0 compared)
-3. **Explains** the prediction with a **Grad-CAM** heatmap
-4. **Serves** everything in a simple **Streamlit** web app
+1. **Checks and cleans** the picture (is it a knee X-ray? compressed, negative or colour-tinted? one knee or two?)
+2. **Enhances** the X-ray with **CLAHE** (contrast-limited adaptive histogram equalization)
+3. **Classifies** it into KL 0–4 with a **transfer-learned CNN** (DenseNet121, ResNet50, EfficientNetB0 compared)
+4. **Explains** the prediction with a **Grad-CAM** heatmap and **measures the joint space**
+5. **Serves** everything in a **mobile-friendly Streamlit** web app with symptom check, animated exercises and a PDF care guide in 3 languages
 
 > MSc Data Science research project: *Knee Osteoarthritis Detection Using Deep Learning (CNN)*
 
@@ -45,37 +49,58 @@ This project builds an end-to-end pipeline that:
 
 ## 🖥️ App tour
 
-<p align="center"><img src="assets/app_home.png" width="900" alt="Home page with animated knee X-ray background"></p>
-<p align="center"><sub><b>Home:</b> animated knee X-ray background, upload box, one-click sample X-rays (KL 0–4) and a "How it works" guide</sub></p>
+<table>
+<tr>
+<td width="50%"><img src="assets/app_home.png" alt="Home page, light mode"><p align="center"><sub><b>Home (light):</b> animated knee X-ray background, upload, one-click samples KL 0–4</sub></p></td>
+<td width="50%"><img src="assets/app_home_dark.png" alt="Home page, dark mode"><p align="center"><sub><b>Dark mode:</b> one toggle, same animated background</sub></p></td>
+</tr>
+</table>
 
-<p align="center"><img src="assets/app_result.png" width="900" alt="Result card with Grad-CAM"></p>
-<p align="center"><sub><b>Result:</b> predicted KL grade, calibrated confidence (High / Medium / Low), severity score, Grad-CAM heatmap with adjustable strength and a <b>PDF report</b> button</sub></p>
+<p align="center"><img src="assets/app_result.png" width="900" alt="Result card with severity gauge and Grad-CAM"></p>
+<p align="center"><sub><b>Result:</b> KL grade, calibrated confidence, animated <b>severity gauge</b>, "between two grades" note, Grad-CAM heatmap with adjustable strength</sub></p>
 
 <table>
 <tr>
-<td width="33%"><img src="assets/app_probabilities.png" alt="Grade probabilities"><p align="center"><sub><b>Probabilities</b> for every KL grade</sub></p></td>
-<td width="33%"><img src="assets/app_compare.png" alt="Before/after slider"><p align="center"><sub><b>Drag slider:</b> original vs CLAHE-enhanced X-ray</sub></p></td>
-<td width="33%"><img src="assets/app_why.png" alt="Why this project"><p align="center"><sub><b>Why this matters:</b> impact of a correct vs wrong grade</sub></p></td>
+<td width="33%"><img src="assets/app_jointspace.png" alt="Joint space measurement"><p align="center"><sub><b>Joint space</b> on both sides, % of a healthy knee</sub></p></td>
+<td width="33%"><img src="assets/app_two_panel.png" alt="Two X-ray panels in one tinted image"><p align="center"><sub><b>Two pictures in one image</b>, green-tinted WhatsApp X-ray: cleaned up, split, both graded</sub></p></td>
+<td width="33%"><img src="assets/app_implant.png" alt="Knee replacement detected"><p align="center"><sub><b>Knee replacement</b> spotted, no KL grade given</sub></p></td>
 </tr>
 <tr>
-<td width="33%"><img src="assets/app_bilateral.png" alt="Two knees graded separately"><p align="center"><sub><b>Two knees:</b> found automatically and graded separately</sub></p></td>
-<td width="33%"><img src="assets/app_reject.png" alt="Non-knee image rejected"><p align="center"><sub><b>Input check:</b> a cartoon face is rejected instead of graded</sub></p></td>
-<td width="33%"><img src="assets/app_performance.png" alt="Model performance section"><p align="center"><sub><b>Model performance:</b> metrics, confusion matrix, calibration</sub></p></td>
+<td width="33%"><img src="assets/app_symptoms.png" alt="Symptom check"><p align="center"><sub><b>Symptom check:</b> 6 questions read next to the X-ray</sub></p></td>
+<td width="33%"><img src="assets/app_exercises.png" alt="Animated exercise cards"><p align="center"><sub><b>Animated exercises</b> for the grade (English, हिंदी, मराठी)</sub></p></td>
+<td width="33%"><img src="assets/app_history.png" alt="Session history"><p align="center"><sub><b>Session history</b> of checked X-rays</sub></p></td>
+</tr>
+<tr>
+<td width="33%"><img src="assets/app_compare.png" alt="Follow-up comparison"><p align="center"><sub><b>Follow-up comparison</b> of two X-rays (KL 1 → KL 3)</sub></p></td>
+<td width="33%"><img src="assets/app_story.png" alt="The patient story"><p align="center"><sub><b>The story</b> writes itself as you scroll, then the features slide in</sub></p></td>
+<td width="33%"><img src="assets/app_model_card.png" alt="Model card"><p align="center"><sub><b>Model card:</b> data, accuracy, limits, safety</sub></p></td>
+</tr>
+<tr>
+<td width="33%"><img src="assets/app_performance.png" alt="Model performance"><p align="center"><sub><b>Model performance:</b> metrics, confusion matrix, calibration</sub></p></td>
+<td width="33%"><img src="assets/app_reject.png" alt="Non-knee image rejected"><p align="center"><sub><b>Input check:</b> a cartoon is refused, not graded</sub></p></td>
+<td width="33%"></td>
 </tr>
 </table>
+
+**📱 On a phone** (light and dark): the layout adapts to small screens, the sidebar stays closed, the five sample buttons stay in one row and the exercise cards stack one per row.
+
+<p align="center"><img src="assets/app_mobile.png" width="900" alt="The app on a phone in light and dark mode"></p>
 
 **Highlights**
 
 | | Feature |
 |---|---|
-| 🛡️ | **Input check**: photos, cartoons and other non-knee images are rejected before grading |
-| ✂️ | **Auto-crop**: wider leg X-rays are cropped to the knee joint automatically |
-| 🦵🦵 | **Both knees**: bilateral X-rays are split and each knee is graded separately |
-| 🎯 | **Calibrated confidence** (temperature scaling) + flip **test-time augmentation** |
-| 📄 | **PDF report** download: grade, confidence, probabilities, X-ray, Grad-CAM, plus a **care guide for that grade** (what it means, what to do, what to eat, exercise, what to avoid; based on ACR 2019, OARSI 2019 and NICE 2022 guidelines) |
-| 📈 | **Model performance** section: metrics, confusion matrix, reliability chart, per-grade recall |
-| ✨ | Animated UI, knee-themed background, sample X-rays, downloadable heatmap |
-| ✅ | **Automated tests** (pytest + Streamlit AppTest) running on GitHub Actions |
+| 🛡️ | **Input check**: photos, cartoons and other non-knee images are refused before grading |
+| 🛠️ | **Internet-photo clean-up**: compressed WhatsApp JPEGs, negatives and colour-tinted X-rays are fixed automatically |
+| 🦵🦵 | **Both knees / two panels**: split and graded separately, with a warning for a side view |
+| 🎯 | **Calibrated confidence** (temperature scaling) + flip **test-time augmentation** + **severity gauge** |
+| 📏 | **Joint space measurement** and **knee replacement check** |
+| 📝 | **Symptom check** (WOMAC-style) and **animated exercise cards** chosen for the grade |
+| 📄 | **PDF report**: grade, confidence, X-ray, Grad-CAM, joint space, symptom page and a **care guide in English, हिंदी or मराठी** (ACR 2019, OARSI 2019, NICE 2022), with a **QR code** to the app |
+| 📈 | **Follow-up comparison** page and a **model card** page |
+| 🎬 | **Animated intro**: one-second splash, patient story written word by word on scroll, feature timeline |
+| 📱 | **Mobile friendly**, light / dark mode, smooth: the symptom check and heatmap slider refresh only their own part of the page |
+| ✅ | **Automated tests** (40, pytest + Streamlit AppTest) running on GitHub Actions |
 
 ---
 
@@ -177,11 +202,14 @@ Measured on the local copy of the test split (1,651 X-rays). Every setting was c
 | 🦵🦵 **Two pictures in one image** | Two knees side by side, or two X-ray panels with a divider line, are split and graded separately; a warning appears when one panel looks like a side view. | Divider-line search in the middle of the picture, then the knee finder on each half. |
 | 🧭 **Severity gauge** | Animated speedometer for the severity score (probability-weighted grade, 0–4). | SVG + CSS animation. |
 | 📝 **Symptom check** | Six questions (pain, stiffness, daily function), score out of 24, read next to the X-ray grade (for example "X-ray severe but symptoms mild"), extra page in the PDF. | Simplified, unofficial WOMAC-style questionnaire (`symptoms.py`). |
-| 🏃 **Exercise cards** | Drawn exercise cards for the grade (gentler as the grade rises; physio-only list after a knee replacement) in English, Hindi or Marathi. | `exercises.py`: SVG figures and translated steps. |
+| 🏃 **Exercise cards** | Animated exercise cards for the grade (gentler as the grade rises; physio-only list after a knee replacement) in English, Hindi or Marathi. | `figures.py`: a small 2-D figure rig animated with SVG (no GIF files, sharp at any size); `exercises.py`: plans and translated steps. |
 | 🔳 **QR code on the PDF** | Every PDF page carries a QR code that opens the app. | `segno`. |
 | 🕘 **Session history** | Thumbnails and grades of the X-rays checked in this browser tab. | Streamlit session state; nothing stored on the server. |
 | 🪪 **Model card** | One page with data, training, accuracy, intended use, limitations and safety checks. | `pages/model_card.py`. |
 | 🌙 **Light / dark mode** | Toggle at the top of every page; the animated knee background stays. | `assets/dark.css`. |
+| 🎬 **Animated intro** | One-second splash when the app opens; scrolling down, a short patient story writes itself word by word, then the app's features slide in one after another. | `story.py`: HTML + CSS scroll-driven animations; browsers without them show the text directly. |
+| 📱 **Mobile friendly** | Phone layout for every page (sidebar closed, compact result card, one-row sample buttons, lighter background animation). | Media queries in `assets/style.css`, `initial_sidebar_state="auto"`. |
+| ⚡ **Smooth and fast** | A click that changes nothing heavy now takes ~0.05 s instead of ~0.4 s, and grading a new X-ray ~1.7 s instead of ~3.4 s (local CPU). | Fragments for the symptom check and heatmap slider, PDF built only on download, and Streamlit's per-rerun `keras.backend.clear_session()` turned off for the cached model. |
 | 🧾 **Patient details + 3 languages** | Optional name, age, sex, knee, X-ray date and referring doctor in the PDF; the care guide can be printed in **English, हिंदी (Hindi) or मराठी (Marathi)**. | Translated guide in `guidance_i18n.py`; Noto Sans Devanagari font with HarfBuzz text shaping in the PDF. Nothing is stored. |
 
 **Checks on the test data** (scripts in `scripts/`, tests in `tests/test_features.py`):
@@ -321,6 +349,16 @@ Upload any knee X-ray (PNG/JPG), or click one of the **KL 0–KL 4 sample button
 
 ---
 
+## ☁️ Deploy your own copy on Streamlit Community Cloud
+
+1. Fork this repository, then open [share.streamlit.io](https://share.streamlit.io) → **Create app** → **Deploy a public app from GitHub**.
+2. Repository: your fork · Branch: `main` · Main file path: `app.py`.
+3. **Advanced settings → Python version: 3.12** (TensorFlow has no wheels for the newest Python yet) → **Deploy**.
+
+The first start takes a few minutes while TensorFlow installs; after that the app opens in seconds.
+
+---
+
 ## 📁 Project structure
 
 ```
@@ -334,6 +372,10 @@ knee-oa-grading/
 ├── report.py                   # PDF reports (fpdf2): result + care guide per knee, comparison page
 ├── guidance.py                 # patient-friendly advice for each KL grade and after knee replacement
 ├── guidance_i18n.py            # the same advice in Hindi and Marathi
+├── symptoms.py                 # WOMAC-style symptom check and how it reads next to the X-ray
+├── exercises.py / figures.py   # exercise plans per grade (EN/HI/MR) and the animated SVG figures
+├── story.py                    # splash, patient story and feature timeline
+├── pages/model_card.py         # model card page
 ├── scripts/calibrate_jsw.py    # joint space reference values and checks on the test set
 ├── requirements.txt / requirements-dev.txt
 ├── model/
@@ -350,7 +392,7 @@ knee-oa-grading/
 
 The model is stored as compact fp16 weights; `knee_engine.py` rebuilds the architecture in code and loads them with `set_weights` (verified identical predictions).
 
-**Run the tests:** `python -m pip install -r requirements-dev.txt` then `python -m pytest -q` (39 tests, about a minute).
+**Run the tests:** `python -m pip install -r requirements-dev.txt` then `python -m pytest -q` (40 tests, about a minute).
 
 ---
 

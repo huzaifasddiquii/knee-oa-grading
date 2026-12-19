@@ -122,3 +122,8 @@ div[data-testid="stFileUploader"] button * { color: #e6edf7 !important; }
 .ex-safe { background: #2b2410 !important; border-color: #5a4a1c !important; color: #ffe2a8 !important; }
 .sym-track { background: #1a2740 !important; }
 .hist-card { background: #0f1a2c !important; border-color: #22324d !important; } .hist-card .hb { color: #c9d6ea !important; }
+.story .kicker { color: #6fb1ff !important; }
+.sline { color: #dce6f4 !important; }
+.sline .w.em { color: #7fbfff !important; background: linear-gradient(transparent 62%, rgba(111,177,255,.2) 62%) !important; }
+.tl-card { background: #0f1a2c !important; border-color: #22324d !important; }
+.tl-card h5 { color: #9ccaff !important; } .tl-card p { color: #c9d6ea !important; } .tl-n { color: #6fb1ff !important; }

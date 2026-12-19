@@ -169,3 +169,10 @@ def test_gauge_svg():
     from shared import gauge_svg
     g = gauge_svg(3.9, "#c62828")
     assert g.startswith("<svg") and "--a:85.5deg" in g
+
+
+def test_story_and_splash():
+    import story
+    h = story.story_html()
+    assert h.count("class='sline'") == len(story.STORY) and h.count("class='tl-step") == len(story.FEATURES)
+    assert "<span class='w em'" in h and "id='story'" in h and "splash-knee" in story.SPLASH
