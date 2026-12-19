@@ -98,7 +98,7 @@ This project builds an end-to-end pipeline that:
 | 📝 | **Symptom check** (WOMAC-style) and **animated exercise cards** chosen for the grade |
 | 📄 | **PDF report**: grade, confidence, X-ray, Grad-CAM, joint space, symptom page and a **care guide in English, हिंदी or मराठी** (ACR 2019, OARSI 2019, NICE 2022), with a **QR code** to the app |
 | 📈 | **Follow-up comparison** page and a **model card** page |
-| 🎬 | **Animated intro**: one-second splash, patient story written word by word on scroll, feature timeline |
+| 🎬 | **Intro film** (11 s, [watch it](static/intro.mp4)): a humanoid, the knee glows red, he sits, the cartilage wears away inside the knee, two doctors give KL 2 and KL 4, *"Here our model & app helps"*, the model, the app. Then the patient story writes itself on scroll and the features slide in |
 | 📱 | **Mobile friendly**, light / dark mode, smooth: the symptom check and heatmap slider refresh only their own part of the page |
 | ✅ | **Automated tests** (40, pytest + Streamlit AppTest) running on GitHub Actions |
 
@@ -207,7 +207,7 @@ Measured on the local copy of the test split (1,651 X-rays). Every setting was c
 | 🕘 **Session history** | Thumbnails and grades of the X-rays checked in this browser tab. | Streamlit session state; nothing stored on the server. |
 | 🪪 **Model card** | One page with data, training, accuracy, intended use, limitations and safety checks. | `pages/model_card.py`. |
 | 🌙 **Light / dark mode** | Toggle at the top of every page; the animated knee background stays. | `assets/dark.css`. |
-| 🎬 **Animated intro** | One-second splash when the app opens; scrolling down, a short patient story writes itself word by word, then the app's features slide in one after another. | `story.py`: HTML + CSS scroll-driven animations; browsers without them show the text directly. |
+| 🎬 **Animated intro** | An 11-second intro film plays once when the app opens (muted, with *Skip intro*), drawn frame by frame with cairo and encoded with ffmpeg; scrolling down, a short patient story writes itself word by word, then the app's features slide in one after another. | `story.py`: HTML + CSS scroll-driven animations; browsers without them show the text directly. |
 | 📱 **Mobile friendly** | Phone layout for every page (sidebar closed, compact result card, one-row sample buttons, lighter background animation). | Media queries in `assets/style.css`, `initial_sidebar_state="auto"`. |
 | ⚡ **Smooth and fast** | A click that changes nothing heavy now takes ~0.05 s instead of ~0.4 s, and grading a new X-ray ~1.7 s instead of ~3.4 s (local CPU). | Fragments for the symptom check and heatmap slider, PDF built only on download, and Streamlit's per-rerun `keras.backend.clear_session()` turned off for the cached model. |
 | 🧾 **Patient details + 3 languages** | Optional name, age, sex, knee, X-ray date and referring doctor in the PDF; the care guide can be printed in **English, हिंदी (Hindi) or मराठी (Marathi)**. | Translated guide in `guidance_i18n.py`; Noto Sans Devanagari font with HarfBuzz text shaping in the PDF. Nothing is stored. |
@@ -374,7 +374,8 @@ knee-oa-grading/
 ├── guidance_i18n.py            # the same advice in Hindi and Marathi
 ├── symptoms.py                 # WOMAC-style symptom check and how it reads next to the X-ray
 ├── exercises.py / figures.py   # exercise plans per grade (EN/HI/MR) and the animated SVG figures
-├── story.py                    # splash, patient story and feature timeline
+├── story.py                    # intro film overlay, patient story and feature timeline
+├── static/intro.mp4            # the 11-second intro film
 ├── pages/model_card.py         # model card page
 ├── scripts/calibrate_jsw.py    # joint space reference values and checks on the test set
 ├── requirements.txt / requirements-dev.txt
