@@ -631,7 +631,7 @@ if PERF:
             v = rowpct[r, c_]
             bg = f"rgba(27,100,190,{0.08 + 0.92 * v:.2f})"
             fg = "#fff" if v > 0.45 else "#191919"
-            cells += (f"<div class='cm-cell {"hi" if v > 0.45 else "lo"}' style='background:{bg};color:{fg}' title='True KL {r}, predicted KL {c_}: "
+            cells += (f"<div class='cm-cell {'hi' if v > 0.45 else 'lo'}' style='background:{bg};color:{fg}' title='True KL {r}, predicted KL {c_}: "
                       f"{cm[r, c_]} X-rays'><b>{cm[r, c_]}</b><span>{100 * v:.0f}%</span></div>")
     head_row = "<div></div>" + "".join(f"<div class='cm-lab'>KL {c_}</div>" for c_ in range(5))
     rel = "".join(
