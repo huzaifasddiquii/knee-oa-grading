@@ -174,5 +174,5 @@ def test_gauge_svg():
 def test_story_and_splash():
     import story
     h = story.story_html()
-    assert h.count("class='sline'") == len(story.STORY) and h.count("class='tl-step") == len(story.FEATURES)
+    assert h.count("class='sline'") == len(story.STORY) and "tl-step" not in h
     assert "<span class='w em'" in h and "id='story'" in h and "splash-knee" in story.SPLASH

@@ -419,3 +419,37 @@ button[aria-label^="Close fullscreen"]:hover { background: #0e3d7e !important; }
 @media (prefers-reduced-motion: reduce) { [class*="st-key-introv_"] { display: none !important; } }
 /* lift the page above the sidebar and top bar while the film plays */
 .stMain:has([class*="st-key-introv_"]), [data-testid="stMain"]:has([class*="st-key-introv_"]) { z-index: 1000003 !important; }
+
+/* ---- two big buttons under the hero: Track My Knee / Meet the AI ---- */
+.st-key-navcards { margin: 6px 0 18px 0; }
+[class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"] {
+  display: flex; align-items: center; gap: 14px; min-height: 96px; padding: 18px 22px;
+  border-radius: 20px; text-decoration: none; position: relative; overflow: hidden;
+  color: #fff !important; box-shadow: 0 10px 28px rgba(20, 60, 140, .22);
+  transition: transform .25s ease, box-shadow .25s ease;
+}
+.st-key-navcard_compare a[data-testid="stPageLink-NavLink"] { background: linear-gradient(120deg, #0ea5e9, #2563eb 60%, #4f46e5); }
+.st-key-navcard_about a[data-testid="stPageLink-NavLink"] { background: linear-gradient(120deg, #7c3aed, #c026d3 60%, #db2777); }
+[class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"]:hover { transform: translateY(-3px); box-shadow: 0 16px 36px rgba(20, 60, 140, .32); }
+[class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"]::after {
+  content: "→"; position: absolute; right: 22px; top: 50%; transform: translateY(-50%);
+  font-size: 1.6rem; font-weight: 700; opacity: .9; transition: right .25s ease;
+}
+[class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"]:hover::after { right: 16px; }
+[class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"]::before {
+  content: ""; position: absolute; inset: 0; transform: translateX(-120%);
+  background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.28) 50%, transparent 70%);
+  animation: navShine 4.5s ease-in-out infinite;
+}
+.st-key-navcard_about a[data-testid="stPageLink-NavLink"]::before { animation-delay: 2.2s; }
+@keyframes navShine { 0%, 60% { transform: translateX(-120%) } 85%, 100% { transform: translateX(120%) } }
+[class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"] span[data-testid="stIconEmoji"],
+[class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"] > span:first-child { font-size: 2.1rem !important; line-height: 1; }
+[class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"] p { color: #fff !important; font-size: .95rem; line-height: 1.35; margin: 0; padding-right: 30px; opacity: .95; }
+[class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"] p strong { font-size: 1.3rem; display: inline-block; margin-bottom: 2px; opacity: 1; }
+@media (max-width: 640px) {
+  [class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"] { min-height: 80px; padding: 14px 16px; }
+}
+[class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"] *,
+[class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"] p { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+[class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"] > div, [class*="st-key-navcard_"] a[data-testid="stPageLink-NavLink"] > span:last-child { flex: 1; min-width: 0; }
