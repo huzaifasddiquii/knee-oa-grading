@@ -122,5 +122,4 @@ early osteoarthritis, and radiologists also disagree on it. 88% of the model's m
 """, unsafe_allow_html=True)
 
 st.markdown("<div class='muted' style='margin-top:14px'>Ethics: the training data are anonymised public research "
-            "images. The app is a research prototype from an M.Sc. Data Science project (University of Mumbai) and is "
-            "not a certified medical device.</div>", unsafe_allow_html=True)
+            "images. The app is a research prototype and is not a certified medical device.</div>", unsafe_allow_html=True)
