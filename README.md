@@ -35,7 +35,7 @@ This project builds an end-to-end pipeline that:
 4. **Explains** the prediction with a **Grad-CAM** heatmap and **measures the joint space**
 5. **Serves** everything in a **mobile-friendly Streamlit** web app with symptom check, animated exercises and a PDF care guide in 3 languages
 
-> MSc Data Science research project: *Knee Osteoarthritis Detection Using Deep Learning (CNN)*
+> Research project: *Knee Osteoarthritis Detection Using Deep Learning (CNN)*
 
 | KL grade | Meaning |
 |:-:|---|
