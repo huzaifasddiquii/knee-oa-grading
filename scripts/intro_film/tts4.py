@@ -1,6 +1,6 @@
 import soundfile as sf, numpy as np
 from kokoro_onnx import Kokoro
-k = Kokoro("/home/claude/tts_models/kokoro-v1.0.onnx", "/home/claude/tts_models/voices-v1.0.bin")
+k = Kokoro("tts_models/kokoro-v1.0.onnx", "tts_models/voices-v1.0.bin")
 LINES = [("conf", "We often get confused."),
          ("l5", "Let's explore my project. Swipe up for the experience. I hope you'll like it."),]
 for name, line in LINES:

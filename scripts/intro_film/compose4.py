@@ -21,11 +21,11 @@ import cv2
 import numpy as np
 import soundfile as sf
 
-sys.path.insert(0, "/home/claude/intro")
+sys.path.insert(0, "intro")
 import render as R
 
 W, H, FPS = 1280, 720, 24
-D = "/home/claude/film2/"
+D = "film2/"
 VOICE = "am_michael"
 PRE = 3.4
 

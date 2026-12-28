@@ -1,6 +1,6 @@
 import soundfile as sf, numpy as np
 from kokoro_onnx import Kokoro
-k = Kokoro("/home/claude/tts_models/kokoro-v1.0.onnx", "/home/claude/tts_models/voices-v1.0.bin")
+k = Kokoro("tts_models/kokoro-v1.0.onnx", "tts_models/voices-v1.0.bin")
 LINES = [("d1", "One doctor says grade two, a mild problem."),
          ("d2", "Another says grade four, a severe problem."),
          ("d3", "Same X-ray. Two different answers."),

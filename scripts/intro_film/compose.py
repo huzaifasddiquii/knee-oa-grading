@@ -11,13 +11,13 @@ import cv2
 import numpy as np
 import soundfile as sf
 
-sys.path.insert(0, "/home/claude/intro")
+sys.path.insert(0, "intro")
 import render as R                                  # helpers: text, lin, rad, rrect, ease, background...
 
 W, H, FPS = 1280, 720, 24
 PRE = 3.4                 # opening card before the Gemini clip: 'Let us understand the problem first'
 DUR = 18.0 + PRE
-D = "/home/claude/film2/"
+D = "film2/"
 VOICE = "am_michael"
 # (file, start time in the film)
 VO = [("l1", 0.15), ("l2", 3.2), ("l3", 5.85), ("l3b", 8.45), ("l4", 10.6), ("l5", 15.0)]

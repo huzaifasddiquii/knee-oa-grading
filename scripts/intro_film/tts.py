@@ -1,6 +1,6 @@
 import sys, soundfile as sf
 from kokoro_onnx import Kokoro
-k = Kokoro("/home/claude/tts_models/kokoro-v1.0.onnx", "/home/claude/tts_models/voices-v1.0.bin")
+k = Kokoro("tts_models/kokoro-v1.0.onnx", "tts_models/voices-v1.0.bin")
 LINES = [
     ("l1", "This is Ravi. His knee hurts, every single day."),
     ("l2", "Inside, the cartilage cushion wears away."),
@@ -11,5 +11,5 @@ LINES = [
 voice, speed = sys.argv[1], float(sys.argv[2])
 for name, line in LINES:
     samples, sr = k.create(line, voice=voice, speed=speed, lang="en-us")
-    sf.write(f"/home/claude/film2/vo/{voice}_{name}.wav", samples, sr)
+    sf.write(f"film2/vo/{voice}_{name}.wav", samples, sr)
     print(voice, name, round(len(samples) / sr, 2), "s")

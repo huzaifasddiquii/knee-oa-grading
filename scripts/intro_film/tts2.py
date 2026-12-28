@@ -1,6 +1,6 @@
 import soundfile as sf, numpy as np
 from kokoro_onnx import Kokoro
-k = Kokoro("/home/claude/tts_models/kokoro-v1.0.onnx", "/home/claude/tts_models/voices-v1.0.bin")
+k = Kokoro("tts_models/kokoro-v1.0.onnx", "tts_models/voices-v1.0.bin")
 for name, line in [("l3", "Two doctors. Grade two... or grade four?"), ("l3b", "This is where our AI steps in.")]:
     x, sr = k.create(line, voice="am_michael", speed=1.0, lang="en-us")
     sf.write(f"vo/am_michael_{name}.wav", x, sr)
